@@ -519,6 +519,33 @@
     opacity: 1;
     transform: translateX(-50%) translateY(0);
   }
+
+  #cfg-overlay { position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; background: rgba(2,6,15,0.62); backdrop-filter: blur(4px); }
+  #cfg-overlay.open { display: flex; }
+  #cfg-modal { width: min(740px, 94vw); max-height: 92vh; overflow: auto; background: rgba(8,13,26,0.97); border: 1px solid var(--border-strong); border-radius: 16px; box-shadow: 0 20px 70px rgba(0,0,0,0.75); padding: 18px 22px; user-select: text; }
+  #cfg-modal h2 { font-size: 17px; color: #7dd3fc; margin-bottom: 2px; }
+  #cfg-modal .cfg-sub { font-size: 12px; color: var(--text-dim); margin-bottom: 12px; }
+  .cfg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+  .cfg-field { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--text-dim); }
+  .cfg-field.full { grid-column: span 2; }
+  .cfg-field input[type=text], .cfg-field select { background: rgba(15,23,42,0.95); color: var(--text-main); border: 1px solid rgba(148,163,184,0.3); border-radius: 8px; padding: 6px 9px; font-size: 13px; outline: none; user-select: text; min-width: 0; }
+  .cfg-field input:focus, .cfg-field select:focus { border-color: var(--accent); }
+  .cfg-field input:disabled { opacity: 0.6; }
+  .cfg-field input[type=color] { width: 100%; height: 32px; border: 1px solid rgba(148,163,184,0.3); border-radius: 8px; background: transparent; cursor: pointer; }
+  .cfg-row { display: flex; gap: 6px; align-items: center; }
+  .cfg-check { flex-direction: row; align-items: center; gap: 8px; color: var(--text-main); font-size: 12px; }
+  .cfg-sec { grid-column: span 2; font-size: 11px; font-weight: 700; letter-spacing: 0.6px; color: #7dd3fc; margin-top: 6px; border-bottom: 1px solid rgba(56,189,248,0.2); padding-bottom: 3px; }
+  #cfg-stats { margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: rgba(15,23,42,0.85); border: 1px solid var(--border); font-size: 12px; line-height: 1.75; columns: 2; column-gap: 20px; }
+  #cfg-stats b { color: #7dd3fc; font-weight: 600; }
+  #cfg-stats .warn { color: var(--warn); column-span: all; }
+  .cfg-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  #place-chip { position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%); z-index: 12; display: none; align-items: center; gap: 10px; padding: 7px 12px; background: var(--bg-panel); border: 1px solid var(--border-strong); border-radius: 999px; font-size: 12px; backdrop-filter: blur(10px); }
+  #place-chip.show { display: flex; }
+  @media (max-width: 640px) {
+    .cfg-grid { grid-template-columns: minmax(0, 1fr); }
+    .cfg-field.full, .cfg-sec { grid-column: auto; }
+    #cfg-stats { columns: 1; }
+  }
 </style>
 </head>
 <body>
@@ -543,8 +570,8 @@
 
   <div class="hud-group time-controls">
     <button class="btn" id="btn-pause">⏸ Dừng</button>
-    <button class="btn active" data-speed="1">1x Thực</button>
-    <button class="btn" data-speed="86400">1 ngày/s</button>
+    <button class="btn" data-speed="1">1x Thực</button>
+    <button class="btn active" data-speed="86400">1 ngày/s</button>
     <button class="btn" data-speed="2592000">1 tháng/s</button>
     <button class="btn" data-speed="31557600">1 năm/s</button>
     <button class="btn" data-speed="31557600000000000">1 tỷ năm/s</button>
@@ -726,6 +753,18 @@
   </div>
 </div>
 
+<div id="cfg-overlay"><div id="cfg-modal">
+  <h2 id="cfg-title">Cấu hình thiên thể</h2>
+  <div class="cfg-sub">Chỉnh thông số vật lý trước khi đặt. Các chỉ số dẫn xuất bên dưới tự cập nhật.</div>
+  <div id="cfg-body"></div>
+  <div id="cfg-stats"></div>
+  <div class="cfg-actions">
+    <button class="btn" id="cfg-reset">↺ Mặc định</button>
+    <button class="btn" id="cfg-cancel">Hủy</button>
+    <button class="btn active" id="cfg-ok">📍 Xác nhận & đặt</button>
+  </div>
+</div></div>
+<div id="place-chip"><span id="place-chip-text"></span><button class="btn" id="chip-edit">✏️ Sửa thông số</button><button class="btn" id="chip-cancel">✕</button></div>
 <div id="toast">Thông báo</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -756,20 +795,73 @@ camera.position.set(0, 125, 225);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(Math.max(window.devicePixelRatio, 1.5), 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 container.appendChild(renderer.domElement);
 
-let composer = null;
+let composer = null, bloomPass = null, gradePass = null, lensPass = null;
+const LensShader = {
+  uniforms: { tDiffuse: { value: null }, uBH: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uCount: { value: 0 }, uAspect: { value: 1 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform vec4 uBH[4]; uniform int uCount; uniform float uAspect; varying vec2 vUv;
+    void main(){
+      vec2 uv = vUv, ar = vec2(uAspect, 1.0); float shadow = 1.0; vec3 add = vec3(0.0);
+      for (int i = 0; i < 4; i++) {
+        if (i >= uCount) break;
+        vec2 c = uBH[i].xy; float tE = uBH[i].z, tS = uBH[i].w;
+        vec2 d = (vUv - c) * ar; float th = max(length(d), 1e-5);
+        uv -= (d / th) * min(tE * tE / th, 1.5) / ar;
+        shadow *= smoothstep(tS * 0.97, tS * 1.0, th);
+        add += vec3(1.0, 0.84, 0.58) * exp(-(((th - tS * 1.05) / (tS * 0.05)) * ((th - tS * 1.05) / (tS * 0.05)))) * 1.5;
+      }
+      vec3 col = texture2D(tDiffuse, clamp(uv, 0.001, 0.999)).rgb * shadow + add * shadow;
+      gl_FragColor = vec4(col, 1.0);
+    }`
+};
+
+const GradeShader = {
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uFlash: { value: 0 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform float uTime, uFlash; varying vec2 vUv;
+    vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main(){
+      vec2 c = vUv - 0.5; float d = dot(c, c);
+      vec2 off = c * d * 0.005;
+      vec3 col = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
+      col += vec3(1.0, 0.82, 0.6) * uFlash * (1.0 - d * 1.4);
+      col = aces(col * 1.22);
+      col = pow(col, vec3(0.9));
+      col *= 1.0 - smoothstep(0.18, 0.8, d * 1.7) * 0.5;
+      col += (h(vUv * 1024.0 + uTime) - 0.5) * 0.022;
+      gl_FragColor = vec4(col, 1.0);
+    }`
+};
 try {
   if (THREE.EffectComposer && THREE.RenderPass && THREE.UnrealBloomPass) {
-    composer = new THREE.EffectComposer(renderer);
+    const pr = renderer.getPixelRatio();
+    let rt;
+    if (renderer.capabilities.isWebGL2 && THREE.WebGLMultisampleRenderTarget) {
+      const opts = { format: THREE.RGBAFormat };
+      if (renderer.extensions.has('EXT_color_buffer_float')) opts.type = THREE.HalfFloatType;
+      rt = new THREE.WebGLMultisampleRenderTarget(window.innerWidth * pr, window.innerHeight * pr, opts);
+      rt.samples = 4;
+    }
+    composer = new THREE.EffectComposer(renderer, rt);
     composer.addPass(new THREE.RenderPass(scene, camera));
-    const bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.45, 0.5, 0.92);
+    lensPass = new THREE.ShaderPass(LensShader); lensPass.enabled = false; composer.addPass(lensPass);
+    bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.8, 0.75, 0.78);
     composer.addPass(bloomPass);
+    gradePass = new THREE.ShaderPass(GradeShader);
+    gradePass.renderToScreen = true;
+    composer.addPass(gradePass);
+    composer.setPixelRatio(pr);
+    composer.setSize(window.innerWidth, window.innerHeight);
   }
-} catch (err) { composer = null; }
+} catch (err) { composer = null; gradePass = null; }
 
 const controls = new THREE.OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -795,28 +887,48 @@ function createSoftCircleTexture() {
 }
 const softStarSpriteTex = createSoftCircleTexture();
 
+const starUniforms = { uTime: { value: 0 }, uPR: { value: renderer.getPixelRatio() } };
 (function createStarfield() {
   const geo = new THREE.BufferGeometry();
-  const count = 10000;
-  const pos = new Float32Array(count * 3);
-  const colors = new Float32Array(count * 3);
-  const palette = [0xffffff, 0xbae6fd, 0xfef08a, 0xfed7aa, 0xc4b5fd];
+  const count = 12000;
+  const pos = new Float32Array(count * 3), cols = new Float32Array(count * 3), sizes = new Float32Array(count), phases = new Float32Array(count);
+  const palette = [0xffffff, 0xbae6fd, 0xfef08a, 0xfed7aa, 0xc4b5fd, 0xfca5a5];
   for (let i = 0; i < count; i++) {
-    const r = 3600 + Math.random() * 7500;
-    const theta = Math.random() * Math.PI * 2;
-    const phi = Math.acos(2 * Math.random() - 1);
-    pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-    pos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
-    pos[i * 3 + 2] = r * Math.cos(phi);
+    const r = 3600 + Math.random() * 7500, th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+    pos[i * 3] = r * Math.sin(ph) * Math.cos(th); pos[i * 3 + 1] = r * Math.sin(ph) * Math.sin(th); pos[i * 3 + 2] = r * Math.cos(ph);
     const c = new THREE.Color(palette[Math.floor(Math.random() * palette.length)]);
-    const dim = 0.45 + Math.random() * 0.55;
-    colors[i * 3] = c.r * dim; colors[i * 3 + 1] = c.g * dim; colors[i * 3 + 2] = c.b * dim;
+    const dim = 0.4 + Math.random() * 0.6;
+    cols[i * 3] = c.r * dim; cols[i * 3 + 1] = c.g * dim; cols[i * 3 + 2] = c.b * dim;
+    sizes[i] = 1.3 + Math.pow(Math.random(), 10) * 9;
+    phases[i] = Math.random();
   }
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  scene.add(new THREE.Points(geo, new THREE.PointsMaterial({
-    size: 9.0, map: softStarSpriteTex, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending
-  })));
+  geo.setAttribute('aColor', new THREE.BufferAttribute(cols, 3));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+  geo.setAttribute('aPhase', new THREE.BufferAttribute(phases, 1));
+  const pts = new THREE.Points(geo, new THREE.ShaderMaterial({
+    uniforms: starUniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `
+      uniform float uTime, uPR; attribute vec3 aColor; attribute float aSize, aPhase;
+      varying vec3 vC; varying float vS;
+      void main(){
+        float tw = 0.78 + 0.22 * sin(uTime * (1.2 + aPhase * 2.5) + aPhase * 60.0);
+        vC = aColor * tw; vS = aSize;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = aSize * uPR * 1.15;
+      }`,
+    fragmentShader: `
+      varying vec3 vC; varying float vS;
+      void main(){
+        vec2 p = gl_PointCoord - 0.5; float r = length(p) * 2.0;
+        float core = exp(-r * r * 7.0), halo = exp(-r * 3.5) * 0.3;
+        float spike = (exp(-abs(p.x) * 55.0) + exp(-abs(p.y) * 55.0)) * exp(-r * 2.2) * smoothstep(7.0, 10.0, vS);
+        float a = core + halo + spike * 0.8;
+        gl_FragColor = vec4(vC * (1.0 + step(5.0, vS) * 1.2), a);
+      }`
+  }));
+  pts.frustumCulled = false;
+  scene.add(pts);
 })();
 
 // ==================== LƯỚI KHÔNG-THỜI GIAN 3D MƯỢT ====================
@@ -896,7 +1008,7 @@ const spacetimeMesh = (function createSpacetimeFabric() {
 })();
 
 // ==================== GLSL SHADERS ====================
-const sharedNoiseGLSL = `
+let sharedNoiseGLSL = `
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
   float noise(vec2 p) {
     vec2 i = floor(p), f = fract(p);
@@ -909,6 +1021,260 @@ const sharedNoiseGLSL = `
     return v;
   }
 `;
+
+sharedNoiseGLSL += `
+  float hash3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+  float noise3(vec3 x){
+    vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(hash3(i), hash3(i + vec3(1.0,0.0,0.0)), f.x), mix(hash3(i + vec3(0.0,1.0,0.0)), hash3(i + vec3(1.0,1.0,0.0)), f.x), f.y),
+               mix(mix(hash3(i + vec3(0.0,0.0,1.0)), hash3(i + vec3(1.0,0.0,1.0)), f.x), mix(hash3(i + vec3(0.0,1.0,1.0)), hash3(i + vec3(1.0,1.0,1.0)), f.x), f.y), f.z);
+  }
+  float fbm3(vec3 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * noise3(p); p = p * 2.02 + vec3(1.7, 9.2, 3.1); a *= 0.5; } return v; }
+`;
+
+// ---- Skydome: Ngân Hà + tinh vân ----
+const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(20000, 48, 32), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false,
+  vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    varying vec3 vDir; ${sharedNoiseGLSL}
+    void main(){
+      vec3 d = normalize(vDir);
+      float lat = dot(d, normalize(vec3(0.3, 1.0, 0.2)));
+      float band = exp(-lat * lat * 12.0);
+      float milky = band * (0.35 + 0.9 * fbm3(d * 9.0));
+      milky *= 1.0 - 0.7 * smoothstep(0.52, 0.78, fbm3(d * 14.0 + 7.0)) * band;
+      vec3 col = vec3(0.008, 0.012, 0.028);
+      col += vec3(0.50, 0.50, 0.66) * milky * 0.24;
+      col += vec3(0.95, 0.62, 0.40) * pow(band, 3.0) * 0.14 * fbm3(d * 5.0 + 2.0);
+      col += vec3(0.60, 0.10, 0.38) * smoothstep(0.55, 0.9, fbm3(d * 2.2 + 11.0)) * 0.16;
+      col += vec3(0.10, 0.32, 0.70) * smoothstep(0.55, 0.9, fbm3(d * 2.6 - 5.0)) * 0.15;
+      col += vec3(0.9) * pow(noise3(d * 260.0), 22.0) * 0.9 * (0.4 + band);
+      gl_FragColor = vec4(col, 1.0);
+    }`
+}));
+skyMesh.renderOrder = -10;
+scene.add(skyMesh);
+
+// ---- Sprite tia sáng cho sao ----
+function createStarburstTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d');
+  const g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.12, 'rgba(255,240,200,0.5)');
+  g.addColorStop(0.4, 'rgba(255,200,120,0.1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  x.globalCompositeOperation = 'lighter';
+  for (let a = 0; a < 4; a++) {
+    x.save(); x.translate(128, 128); x.rotate(a * Math.PI / 4 + 0.2);
+    const lg = x.createLinearGradient(-128, 0, 128, 0);
+    lg.addColorStop(0, 'rgba(255,255,255,0)'); lg.addColorStop(0.5, `rgba(255,255,255,${a % 2 ? 0.22 : 0.5})`); lg.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = lg; x.fillRect(-128, -1.2, 256, 2.4); x.restore();
+  }
+  return new THREE.CanvasTexture(c);
+}
+const starburstTex = createStarburstTexture();
+
+// ---- Khí quyển phụ thuộc hướng Mặt Trời ----
+const _ORIGIN = new THREE.Vector3();
+function nearestLightPos(b) {
+  let best = null, bd = 1e30;
+  for (const o of bodies) {
+    if (o.kind === 'star' || o.kind === 'whitedwarf' || o.kind === 'quasar') {
+      const d = o.pos.distanceToSquared(b.pos);
+      if (d < bd) { bd = d; best = o; }
+    }
+  }
+  return best ? best.pos : _ORIGIN;
+}
+function createAtmosphereMaterial(colorHex, power, intensity) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(colorHex) }, uPower: { value: power }, uIntensity: { value: intensity }, uSunPos: { value: new THREE.Vector3() } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide,
+    vertexShader: `
+      varying vec3 vNV, vVP, vWN, vWC;
+      void main(){
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vVP = -mv.xyz; vNV = normalize(normalMatrix * normal);
+        vWN = normalize(mat3(modelMatrix) * normal); vWC = modelMatrix[3].xyz;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform vec3 uColor, uSunPos; uniform float uPower, uIntensity;
+      varying vec3 vNV, vVP, vWN, vWC;
+      void main(){
+        float rim = clamp(dot(-normalize(vNV), normalize(vVP)), 0.0, 1.0);
+        float lit = dot(normalize(vWN), normalize(uSunPos - vWC));
+        float day = smoothstep(-0.3, 0.5, lit), term = exp(-lit * lit * 6.76);
+        vec3 col = mix(uColor, vec3(1.0, 0.5, 0.22), term * 0.55);
+        gl_FragColor = vec4(col * 1.3, clamp(pow(rim, uPower) * uIntensity * (0.05 + 0.95 * day), 0.0, 1.0));
+      }`
+  });
+}
+
+// ==================== HỆ HẠT VA CHẠM (cầu lửa, tia lửa, bụi) ====================
+const FX_MAX = 6000;
+const fxPos = new Float32Array(FX_MAX * 3), fxInfo = new Float32Array(FX_MAX * 3), fxTint = new Float32Array(FX_MAX * 3), fxVel = new Float32Array(FX_MAX * 3);
+const fxAge = new Float32Array(FX_MAX), fxLife = new Float32Array(FX_MAX), fxS0 = new Float32Array(FX_MAX), fxHeat = new Float32Array(FX_MAX), fxGrow = new Float32Array(FX_MAX), fxDrag = new Float32Array(FX_MAX);
+for (let i = 0; i < FX_MAX; i++) fxInfo[i * 3] = 1;
+let fxHead = 0, fxLive = 0, camShake = 0;
+const fxGeo = new THREE.BufferGeometry();
+const fxPosAttr = new THREE.BufferAttribute(fxPos, 3).setUsage(THREE.DynamicDrawUsage);
+const fxInfoAttr = new THREE.BufferAttribute(fxInfo, 3).setUsage(THREE.DynamicDrawUsage);
+fxGeo.setAttribute('position', fxPosAttr);
+fxGeo.setAttribute('aInfo', fxInfoAttr);
+fxGeo.setAttribute('aTint', new THREE.BufferAttribute(fxTint, 3).setUsage(THREE.DynamicDrawUsage));
+const fxUniforms = { uScale: { value: 800 }, uPR: { value: renderer.getPixelRatio() } };
+const fxPoints = new THREE.Points(fxGeo, new THREE.ShaderMaterial({
+  uniforms: fxUniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  vertexShader: `
+    uniform float uScale, uPR; attribute vec3 aInfo, aTint; varying vec3 vC;
+    void main(){
+      float t = aInfo.x;
+      if (t >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; vC = vec3(0.0); return; }
+      float heat = aInfo.z * (1.0 - t * 0.85);
+      vec3 c = heat > 0.75 ? mix(vec3(1.0, 0.8, 0.45), vec3(1.0, 0.97, 0.9), (heat - 0.75) * 4.0)
+             : heat > 0.4 ? mix(vec3(1.0, 0.4, 0.08), vec3(1.0, 0.8, 0.45), (heat - 0.4) / 0.35)
+             : mix(vec3(0.16, 0.05, 0.035), vec3(1.0, 0.4, 0.08), heat / 0.4);
+      float fade = smoothstep(0.0, 0.05, t) * (1.0 - t) * (1.0 - t);
+      vC = c * aTint * (0.35 + heat * 2.4) * fade;
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_Position = projectionMatrix * mv;
+      gl_PointSize = clamp(max(1.4 * uPR, aInfo.y * uScale / max(0.1, -mv.z)), 0.0, 320.0);
+    }`,
+  fragmentShader: `
+    varying vec3 vC;
+    void main(){ vec2 p = gl_PointCoord - 0.5; float a = exp(-dot(p, p) * 20.0); gl_FragColor = vec4(vC, a); }`
+}));
+fxPoints.frustumCulled = false;
+scene.add(fxPoints);
+
+function fxEmit(px, py, pz, vx, vy, vz, life, size, heat, grow, drag, tr, tg, tb) {
+  const i = fxHead, k = i * 3; fxHead = (fxHead + 1) % FX_MAX;
+  fxPos[k] = px; fxPos[k + 1] = py; fxPos[k + 2] = pz;
+  fxVel[k] = vx; fxVel[k + 1] = vy; fxVel[k + 2] = vz;
+  fxTint[k] = tr; fxTint[k + 1] = tg; fxTint[k + 2] = tb;
+  fxAge[i] = 0; fxLife[i] = life; fxS0[i] = size; fxHeat[i] = heat; fxGrow[i] = grow; fxDrag[i] = drag;
+  fxInfo[k] = 0; fxInfo[k + 1] = size; fxInfo[k + 2] = heat; fxLive++;
+}
+function updateFX(dt) {
+  if (fxLive <= 0) return;
+  let alive = 0;
+  for (let i = 0; i < FX_MAX; i++) {
+    if (fxAge[i] >= fxLife[i]) continue;
+    const k = i * 3;
+    fxAge[i] += dt;
+    const t = fxAge[i] / fxLife[i];
+    if (t >= 1) { fxInfo[k] = 1; continue; }
+    const d = Math.exp(-fxDrag[i] * dt);
+    fxVel[k] *= d; fxVel[k + 1] *= d; fxVel[k + 2] *= d;
+    fxPos[k] += fxVel[k] * dt; fxPos[k + 1] += fxVel[k + 1] * dt; fxPos[k + 2] += fxVel[k + 2] * dt;
+    fxInfo[k] = t; fxInfo[k + 1] = fxS0[i] * (1 + fxGrow[i] * t);
+    alive++;
+  }
+  fxLive = alive;
+  fxPosAttr.needsUpdate = true; fxInfoAttr.needsUpdate = true;
+}
+const impactLight = new THREE.PointLight(0xffa860, 0, 400, 1.2);
+scene.add(impactLight);
+
+function spawnImpactFX(pos, R, hex) {
+  const tint = new THREE.Color(hex).lerp(new THREE.Color(1, 1, 1), 0.55);
+  const r = Math.random;
+  const dir = new THREE.Vector3();
+  const rs = () => { const u = r() * 2 - 1, a = r() * 6.2832, q = Math.sqrt(1 - u * u); return dir.set(q * Math.cos(a), u, q * Math.sin(a)); };
+  fxEmit(pos.x, pos.y, pos.z, 0, 0, 0, 0.4, R * 10, 1.3, 0.5, 0, 1, 0.95, 0.85);
+  for (let i = 0; i < 60; i++) {
+    rs(); const sp = R * (0.4 + r() * 1.6);
+    fxEmit(pos.x + dir.x * R * 0.3, pos.y + dir.y * R * 0.3, pos.z + dir.z * R * 0.3, dir.x * sp, dir.y * sp, dir.z * sp, 1.6 + r() * 2.4, R * (1.6 + r() * 2.2), 0.85 + r() * 0.3, 1.2, 1.1, tint.r, tint.g, tint.b);
+  }
+  for (let i = 0; i < 260; i++) {
+    rs(); const sp = R * (2 + Math.pow(r(), 2) * 9);
+    fxEmit(pos.x, pos.y, pos.z, dir.x * sp, dir.y * sp, dir.z * sp, 1.5 + r() * 4, R * (0.1 + r() * 0.22), 0.6 + r() * 0.5, -0.4, 0.35, tint.r, tint.g, tint.b);
+  }
+  for (let i = 0; i < 70; i++) {
+    const a = r() * 6.2832, sp = R * (1.2 + r() * 2.2);
+    fxEmit(pos.x, pos.y, pos.z, Math.cos(a) * sp, (r() - 0.5) * 0.3 * sp, Math.sin(a) * sp, 3 + r() * 3, R * (0.9 + r() * 1.2), 0.35 + r() * 0.25, 1.8, 0.8, tint.r, tint.g, tint.b);
+  }
+  impactLight.position.copy(pos); impactLight.color.copy(tint);
+  impactLight.distance = 200 + R * 40;
+  impactLight.intensity = Math.max(impactLight.intensity, Math.min(40, 6 + R * 3));
+  camShake = Math.max(camShake, Math.min(1.2, R * 0.08));
+  if (gradePass) gradePass.uniforms.uFlash.value = Math.max(gradePass.uniforms.uFlash.value, Math.min(0.35, R * 0.03));
+}
+
+function createEarthMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uSunPos: { value: new THREE.Vector3() } },
+    vertexShader: `
+      uniform vec3 uSunPos; varying vec3 vObj, vSunO, vViewO;
+      void main(){
+        vObj = position; mat3 M = mat3(modelMatrix);
+        vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
+        vec3 Ls = uSunPos - modelMatrix[3].xyz, Vw = cameraPosition - wp;
+        vSunO = vec3(dot(M[0], Ls), dot(M[1], Ls), dot(M[2], Ls));
+        vViewO = vec3(dot(M[0], Vw), dot(M[1], Vw), dot(M[2], Vw));
+        gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+      }`,
+    fragmentShader: `
+      uniform float uTime; varying vec3 vObj, vSunO, vViewO; ${sharedNoiseGLSL}
+      float earthH(vec3 p){
+        vec3 w = p * 1.7;
+        vec3 q = w + 0.6 * vec3(noise3(w * 1.6 + 3.1), noise3(w * 1.6 + 7.7), noise3(w * 1.6 + 1.3));
+        float v = 0.0, a = 0.5; vec3 x = q * 1.25;
+        for (int i = 0; i < 6; i++) { v += a * noise3(x); x = x * 2.03 + vec3(5.2, 1.3, 8.1); a *= 0.5; }
+        return v;
+      }
+      vec3 rotY(vec3 p, float a){ float c = cos(a), s = sin(a); return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z); }
+      float cloudAt(vec3 p){
+        vec3 q = rotY(p, uTime * 0.012);
+        float c = fbm3(q * 3.0 + vec3(0.0, 0.0, 4.0) + 0.5 * vec3(noise3(q * 2.0), noise3(q * 2.0 + 5.0), 0.0));
+        return smoothstep(0.5, 0.74, c + 0.07 * sin(p.y * 14.0));
+      }
+      void main(){
+        vec3 P = normalize(vObj), L = normalize(vSunO), V = normalize(vViewO);
+        float SEA = 0.545, eps = 0.004;
+        float h = earthH(P);
+        vec3 t1 = normalize(cross(P, vec3(0.0, 1.0, 0.01))), t2 = cross(P, t1);
+        float h1 = earthH(normalize(P + t1 * eps)), h2 = earthH(normalize(P + t2 * eps));
+        float e = h - SEA;
+        float landK = smoothstep(-0.004, 0.006, e);
+        vec3 g = ((h1 - h) * t1 + (h2 - h) * t2) / eps;
+        vec3 N = normalize(P - 0.16 * landK * g);
+        float lat = abs(P.y);
+        float m = fbm3(P * 3.2 + 9.0);
+        float tmp = 1.0 - pow(lat, 1.6) * 1.2 - max(e, 0.0) * 1.8 + (noise3(P * 6.0) - 0.5) * 0.12;
+        float shelf = smoothstep(-0.10, 0.0, e);
+        vec3 ocean = mix(vec3(0.005, 0.035, 0.14), vec3(0.04, 0.32, 0.46), shelf * shelf);
+        vec3 sand = vec3(0.72, 0.58, 0.34);
+        vec3 land = mix(vec3(0.05, 0.19, 0.06), vec3(0.26, 0.40, 0.12), smoothstep(0.38, 0.62, m));
+        float des = smoothstep(0.50, 0.38, m) * smoothstep(0.10, 0.28, lat) * (1.0 - smoothstep(0.5, 0.72, lat));
+        land = mix(land, sand * (0.85 + 0.3 * noise3(P * 25.0)), des);
+        land = mix(land, vec3(0.42, 0.45, 0.36), smoothstep(0.62, 0.82, lat));
+        land = mix(land, vec3(0.38, 0.34, 0.30), smoothstep(0.09, 0.2, e));
+        land = mix(land, sand, 1.0 - smoothstep(0.004, 0.02, e));
+        land = mix(land, vec3(0.93, 0.95, 0.98), smoothstep(0.18, 0.0, tmp));
+        vec3 albedo = mix(ocean, land, landK);
+        float ice = smoothstep(0.88, 0.93, lat + (noise3(P * 8.0) - 0.5) * 0.08);
+        albedo = mix(albedo, vec3(0.9, 0.95, 1.0), ice);
+        float oceanMask = (1.0 - landK) * (1.0 - ice);
+
+        float ngl = dot(P, L), ndl = max(dot(N, L), 0.0);
+        float cl = cloudAt(P), cs = cloudAt(normalize(P + L * 0.03));
+        vec3 col = albedo * (0.012 + ndl * 1.1 * mix(1.0, 0.55, cs));
+        vec3 H = normalize(L + V);
+        col += vec3(1.0, 0.95, 0.85) * pow(max(dot(N, H), 0.0), 120.0) * 0.9 * oceanMask * (1.0 - cl) * step(0.0, ngl);
+        col += vec3(0.25, 0.5, 0.95) * pow(1.0 - max(dot(P, V), 0.0), 4.0) * 0.55 * smoothstep(-0.2, 0.4, ngl);
+        vec3 cloudCol = vec3(0.95, 0.97, 1.0) * (0.02 + smoothstep(-0.12, 0.7, ngl) * 1.05);
+        col = mix(col, cloudCol, cl * 0.92);
+        float night = smoothstep(0.05, -0.2, ngl);
+        float city = smoothstep(0.55, 0.8, fbm3(P * 11.0 + 4.0)) * smoothstep(0.66, 0.85, noise3(P * 70.0)) * landK * (1.0 - ice) * (1.0 - smoothstep(0.65, 0.85, lat));
+        col += vec3(1.0, 0.72, 0.38) * city * night * (1.0 - cl * 0.85) * 1.6;
+        col += vec3(1.0, 0.45, 0.15) * exp(-ngl * ngl * 36.0) * 0.05 * (cl + oceanMask * 0.5);
+        gl_FragColor = vec4(col, 1.0);
+      }`
+  });
+}
 
 function createBackSideGlowMaterial(colorHex, power = 3.2, intensity = 1.15) {
   return new THREE.ShaderMaterial({
@@ -942,9 +1308,9 @@ function createStarSurfaceMaterial(baseHex, isRedGiant = false, isWhiteDwarf = f
       uIsWhiteDwarf: { value: isWhiteDwarf ? 1.0 : 0.0 }
     },
     vertexShader: `
-      varying vec2 vUv; varying vec3 vNormalView, vViewPos;
+      varying vec2 vUv; varying vec3 vObj, vNormalView, vViewPos;
       void main() {
-        vUv = uv;
+        vUv = uv; vObj = position;
         vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
         vViewPos = -mvPos.xyz; vNormalView = normalize(normalMatrix * normal);
         gl_Position = projectionMatrix * mvPos;
@@ -953,11 +1319,11 @@ function createStarSurfaceMaterial(baseHex, isRedGiant = false, isWhiteDwarf = f
     fragmentShader: `
       uniform float uTime, uIsRedGiant, uIsWhiteDwarf;
       uniform vec3 uColor;
-      varying vec2 vUv; varying vec3 vNormalView, vViewPos;
+      varying vec2 vUv; varying vec3 vObj, vNormalView, vViewPos;
       ${sharedNoiseGLSL}
       void main() {
-        float gran1 = fbm(vUv * vec2(24.0, 12.0) + vec2(uTime * 0.14, -uTime * 0.09));
-        float gran2 = fbm(vUv * vec2(48.0, 24.0) - vec2(uTime * 0.22, uTime * 0.16));
+        vec3 q = normalize(vObj); float gran1 = fbm3(q * 7.0 + vec3(uTime * 0.05, -uTime * 0.03, uTime * 0.04));
+        float gran2 = fbm3(q * 16.0 - vec3(uTime * 0.09, uTime * 0.06, -uTime * 0.07));
         float plasma = mix(gran1, gran2, 0.45);
         float limb = pow(clamp(dot(normalize(vNormalView), normalize(vViewPos)), 0.0, 1.0), 0.52);
 
@@ -973,7 +1339,9 @@ function createStarSurfaceMaterial(baseHex, isRedGiant = false, isWhiteDwarf = f
         } else {
           surface = mix(uColor * 0.55, mix(uColor, vec3(1.0, 0.98, 0.92), 0.52), smoothstep(0.25, 0.84, plasma));
         }
-        surface *= (0.42 + 0.68 * limb);
+        float spots = smoothstep(0.62, 0.74, fbm3(q * 4.0 + 7.0)) * (1.0 - uIsWhiteDwarf);
+        surface *= 1.0 - 0.55 * spots;
+        surface *= (0.42 + 0.68 * limb) * 1.35;
         gl_FragColor = vec4(surface, 1.0);
       }
     `
@@ -999,13 +1367,13 @@ function createAccretionShaderMaterial(isQuasar) {
         float n1 = fbm(vec2(normR * 14.0, swirl * 2.0));
         float n2 = fbm(vec2(normR * 28.0 - uTime * 0.7, swirl * 4.0));
         float density = mix(n1, n2, 0.5) * (0.55 + 0.45 * sin(normR * 44.0 + n1 * 6.5));
-        float doppler = 0.68 + 0.52 * cos(angle + 0.55);
+        float doppler = 0.3 + 1.25 * pow(0.5 + 0.5 * cos(angle + 0.55), 1.6);
 
         vec3 hotInner = vec3(1.0, 0.96, 0.86);
         vec3 midCol = uIsQuasar > 0.5 ? vec3(0.32, 0.82, 1.0) : vec3(1.0, 0.54, 0.14);
         vec3 outerCol = uIsQuasar > 0.5 ? vec3(0.62, 0.24, 0.95) : vec3(0.68, 0.12, 0.03);
         vec3 col = mix(mix(hotInner, midCol, smoothstep(0.0, 0.34, normR)), outerCol, smoothstep(0.34, 0.94, normR));
-        col *= doppler * (0.85 + density * 0.95 + uFlareBoost * 0.9);
+        col *= 1.5 * doppler * (0.85 + density * 0.95 + uFlareBoost * 0.9);
         float photonRing = exp(-pow((normR - 0.025) * 32.0, 2.0)) * 1.15;
         col += hotInner * photonRing;
         float alpha = clamp((density * 0.95 + photonRing * 0.55) * smoothstep(0.0, 0.035, normR) * pow(1.0 - normR, 1.55), 0.0, 1.0);
@@ -1068,95 +1436,6 @@ function createVolumetricJetMaterial(colorHex) {
       }
     `
   });
-}
-
-// ==================== TEXTURE HÀNH TINH & MÂY ====================
-function valNoise2D(x, y) {
-  const xi = Math.floor(x), yi = Math.floor(y);
-  const xf = x - xi, yf = y - yi;
-  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-  const h = (ix, iy) => { const s = Math.sin(ix * 127.1 + iy * 311.7) * 43758.5453; return s - Math.floor(s); };
-  return (h(xi, yi) * (1 - u) + h(xi + 1, yi) * u) * (1 - v) + (h(xi, yi + 1) * (1 - u) + h(xi + 1, yi + 1) * u) * v;
-}
-function fbm2D(x, y) {
-  let val = 0, amp = 0.5, freq = 1;
-  for (let i = 0; i < 4; i++) { val += amp * valNoise2D(x * freq, y * freq); freq *= 2.05; amp *= 0.5; }
-  return val;
-}
-
-function createPlanetTextures(style, baseHex, secHex) {
-  const w = 512, h = 256;
-  const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  const img = ctx.createImageData(w, h);
-  const bumpCanvas = document.createElement('canvas'); bumpCanvas.width = w; bumpCanvas.height = h;
-  const bCtx = bumpCanvas.getContext('2d');
-  const bImg = bCtx.createImageData(w, h);
-  const c1 = new THREE.Color(baseHex), c2 = new THREE.Color(secHex);
-
-  for (let y = 0; y < h; y++) {
-    const lat = y / h, poleFactor = Math.abs(lat - 0.5) * 2;
-    for (let x = 0; x < w; x++) {
-      const idx = (y * w + x) * 4;
-      const nx = (x / w) * 8.0, ny = (y / h) * 4.0;
-      const n = fbm2D(nx, ny);
-      let r = 0, g = 0, b = 0, bump = 128;
-
-      if (style === 'earth') {
-        if (poleFactor > 0.87 + (n - 0.5) * 0.08) { r = 240; g = 246; b = 255; bump = 165; }
-        else if (n < 0.49) { const d = n / 0.49; r = 10 + d * 22; g = 38 + d * 75; b = 105 + d * 95; bump = 40; }
-        else {
-          const elev = (n - 0.49) / 0.51;
-          if (elev < 0.35) { r = 28 + elev * 90; g = 115 + elev * 45; b = 45; }
-          else if (elev < 0.72) { r = 145 + elev * 55; g = 122 + elev * 40; b = 68; }
-          else { r = 195; g = 195; b = 205; }
-          bump = 120 + elev * 135;
-        }
-      } else if (style === 'gas') {
-        const band = Math.sin(lat * 26.0 + fbm2D(nx * 1.5, ny * 3.5) * 3.2) * 0.5 + 0.5;
-        const mixC = c1.clone().lerp(c2, band * 0.75);
-        r = mixC.r * 215; g = mixC.g * 215; b = mixC.b * 215;
-      } else {
-        const crater = Math.abs(fbm2D(nx * 2.2, ny * 2.2) - 0.5) * 2.0;
-        const mixC = c1.clone().lerp(c2, n * 0.65 + (1 - crater) * 0.25);
-        r = mixC.r * 210; g = mixC.g * 210; b = mixC.b * 210;
-        bump = 80 + crater * 160;
-      }
-      img.data[idx] = r; img.data[idx + 1] = g; img.data[idx + 2] = b; img.data[idx + 3] = 255;
-      bImg.data[idx] = bump; bImg.data[idx + 1] = bump; bImg.data[idx + 2] = bump; bImg.data[idx + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  bCtx.putImageData(bImg, 0, 0);
-
-  let cloudMap = null;
-  if (style === 'earth') {
-    const cCanvas = document.createElement('canvas'); cCanvas.width = w; cCanvas.height = h;
-    const cCtx = cCanvas.getContext('2d');
-    const cImg = cCtx.createImageData(w, h);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const idx = (y * w + x) * 4;
-        const cn = fbm2D((x / w) * 10.0 + 3.1, (y / h) * 5.0 + 1.4);
-        const alpha = cn > 0.52 ? Math.min(230, (cn - 0.52) * 620) : 0;
-        cImg.data[idx] = 255; cImg.data[idx + 1] = 255; cImg.data[idx + 2] = 255; cImg.data[idx + 3] = alpha;
-      }
-    }
-    cCtx.putImageData(cImg, 0, 0);
-    cloudMap = new THREE.CanvasTexture(cCanvas);
-  }
-  return { map: new THREE.CanvasTexture(canvas), bumpMap: new THREE.CanvasTexture(bumpCanvas), cloudMap };
-}
-
-function createSaturnRingTexture() {
-  const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-  for (let r = 138; r < 252; r += 0.8) {
-    const gap = (r > 192 && r < 201) ? 0.04 : (0.32 + Math.sin(r * 0.35) * 0.22 + Math.cos(r * 0.9) * 0.14);
-    ctx.beginPath(); ctx.arc(256, 256, r, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(218, 198, 162, ${Math.max(0.02, gap)})`; ctx.lineWidth = 1.1; ctx.stroke();
-  }
-  return new THREE.CanvasTexture(canvas);
 }
 
 // ==================== HẰNG SỐ VẬT LÝ ====================
@@ -1225,7 +1504,212 @@ function formatRadiusDisplay(radiusKm) {
 let bodies = [], debrisList = [], staticLines = [], shockwaves = [], animatedShaders = [];
 let selectedBody = null, followTarget = null, cameraFlyGoal = null;
 let interactionMode = 'select', activePreset = 'rocky', isPaused = false;
-let timeSpeed = 1, gravityMult = 1.0, elapsedSimSeconds = 0, currentScenario = 'solar';
+const SPIN_HOURS = { "Sao Thủy": 1408, "Sao Kim": -5832, "Trái Đất": 24, "Sao Hỏa": 24.6, "Sao Mộc": 9.9, "Sao Thổ": 10.7, "Sao Thiên Vương": -17.2, "Sao Hải Vương": 16.1 };
+let timeSpeed = 86400, gravityMult = 1.0, elapsedSimSeconds = 0, currentScenario = 'solar';
+
+// ==================== BỀ MẶT THỦ TỤC (nét ở mọi mức zoom) ====================
+function createPlanetSurfaceMaterial(style, baseHex, secHex, seed) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uSunPos: { value: new THREE.Vector3() }, uC1: { value: new THREE.Color(baseHex || '#94a3b8') }, uC2: { value: new THREE.Color(secHex || '#64748b') }, uSeed: { value: seed }, uTime: { value: 0 } },
+    defines: style === 'gas' ? { GAS: 1 } : {},
+    extensions: { derivatives: true },
+    vertexShader: `
+      uniform vec3 uSunPos; varying vec3 vObj, vSunO, vViewO;
+      void main(){
+        vObj = position; mat3 M = mat3(modelMatrix);
+        vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
+        vec3 Ls = uSunPos - modelMatrix[3].xyz, Vw = cameraPosition - wp;
+        vSunO = vec3(dot(M[0], Ls), dot(M[1], Ls), dot(M[2], Ls));
+        vViewO = vec3(dot(M[0], Vw), dot(M[1], Vw), dot(M[2], Vw));
+        gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 uC1, uC2; uniform float uSeed, uTime; varying vec3 vObj, vSunO, vViewO; ${sharedNoiseGLSL}
+      // fbm tự lược bỏ các tầng nhỏ hơn 1 pixel để không bị nhấp nháy/răng cưa
+      float dfbm(vec3 p, float px){
+        float v = 0.0, a = 0.5;
+        for (int i = 0; i < 8; i++) { v += a * mix(noise3(p), 0.5, smoothstep(0.35, 1.0, px)); p = p * 2.03 + vec3(5.2, 1.3, 8.1); px *= 2.03; a *= 0.5; }
+        return v;
+      }
+      float craters(vec3 p, float px){
+        if (px > 0.5) return 0.0;
+        vec3 i = floor(p - 0.5); float h = 0.0;
+        for (int x = 0; x < 2; x++) for (int y = 0; y < 2; y++) for (int z = 0; z < 2; z++) {
+          vec3 c = i + vec3(float(x), float(y), float(z));
+          vec3 o = vec3(hash3(c), hash3(c + 17.1), hash3(c + 31.7));
+          float rad = 0.12 + 0.34 * hash3(c + 5.3);
+          float d = length(p - c - o) / rad;
+          if (d < 1.5 && hash3(c + 9.9) > 0.35) h += (d < 1.0 ? (d * d - 1.0) * 0.7 : 0.0) + 0.35 * exp(-(d - 1.0) * (d - 1.0) * 30.0);
+        }
+        return h * (1.0 - smoothstep(0.2, 0.5, px));
+      }
+      float height(vec3 P, float px){
+        vec3 p = P + uSeed;
+        return dfbm(p * 3.0, px * 3.0) * 0.9 + craters(p * 4.0, px * 4.0) * 0.20 + craters(p * 11.0 + 3.0, px * 11.0) * 0.10 + craters(p * 29.0 + 7.0, px * 29.0) * 0.045;
+      }
+      void main(){
+        vec3 P = normalize(vObj), L = normalize(vSunO + vec3(1e-4, 2e-4, 1e-4)), V = normalize(vViewO);
+        float px = length(fwidth(P));
+        float ngl = dot(P, L);
+        vec3 col;
+      #ifdef GAS
+        vec3 p = P + uSeed;
+        float turb = dfbm(p * vec3(2.5, 7.0, 2.5), px * 7.0);
+        float fine = dfbm(p * vec3(7.0, 26.0, 7.0) + turb * 3.0, px * 26.0);
+        float lat = P.y + (turb - 0.5) * 0.14 + (fine - 0.5) * 0.045;
+        float band = 0.5 + 0.34 * sin(lat * 23.0) + 0.16 * sin(lat * 53.0 + 1.7);
+        vec3 albedo = mix(uC2 * 0.8, uC1, smoothstep(0.1, 0.9, band));
+        albedo = mix(albedo, vec3(0.95, 0.88, 0.74), smoothstep(0.62, 0.95, band) * 0.5);
+        albedo *= 0.78 + 0.45 * fine;
+        vec3 sc = normalize(vec3(0.75, -0.34, 0.56)); vec3 dv = (P - sc) * vec3(1.0, 2.1, 1.0);
+        float sd = length(dv) / 0.24;
+        float swirl = noise3(vec3(sd * 9.0 + turb * 4.0, atan(dv.y, dv.x) * 2.0, 1.0));
+        albedo = mix(albedo, vec3(0.72, 0.27, 0.14) * (0.7 + 0.65 * swirl), 1.0 - smoothstep(0.65, 1.0, sd));
+        albedo = mix(albedo, albedo * vec3(0.55, 0.62, 0.78), smoothstep(0.7, 0.98, abs(P.y)));
+        float diff = max(ngl, 0.0);
+        col = albedo * (0.012 + diff * 1.05) * (0.55 + 0.45 * pow(max(dot(P, V), 0.0), 0.35));
+      #else
+        float e = max(0.0025, px * 0.8);
+        vec3 t1 = normalize(cross(P, vec3(0.0, 1.0, 0.013))), t2 = cross(P, t1);
+        float h = height(P, px), h1 = height(normalize(P + t1 * e), px), h2 = height(normalize(P + t2 * e), px);
+        vec3 N = normalize(P - 0.11 * ((h1 - h) * t1 + (h2 - h) * t2) / e);
+        float mare = smoothstep(0.44, 0.62, dfbm(P * 1.6 + uSeed + 11.0, px * 1.6));
+        vec3 albedo = mix(uC2 * 0.65, uC1 * 0.95, smoothstep(0.2, 0.65, h));
+        albedo = mix(albedo, uC2 * 0.42, mare * 0.75);
+        albedo *= 0.8 + 0.4 * dfbm(P * 17.0 + uSeed, px * 17.0);
+        float diff = max(dot(N, L), 0.0) * smoothstep(-0.08, 0.12, ngl);
+        col = albedo * (0.014 + diff * 1.12);
+      #endif
+        gl_FragColor = vec4(col, 1.0);
+      }`
+  });
+}
+
+function createRingMaterial(planetR) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uSunPos: { value: new THREE.Vector3() }, uR: { value: planetR } },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    extensions: { derivatives: true },
+    vertexShader: `
+      uniform float uR; varying vec2 vP; varying vec3 vW, vC; varying float vPR;
+      void main(){
+        vP = position.xy / uR; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vC = modelMatrix[3].xyz;
+        vPR = uR * length(modelMatrix[0].xyz);
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: `
+      uniform vec3 uSunPos; varying vec2 vP; varying vec3 vW, vC; varying float vPR; ${sharedNoiseGLSL}
+      void main(){
+        float r = length(vP), t = (r - 1.35) / 1.05, w = fwidth(r);
+        float d = 0.62 + 0.55 * (noise(vec2(r * 14.0, 0.5)) - 0.5);
+        d += 0.55 * (noise(vec2(r * 55.0, 3.5)) - 0.5) * (1.0 - smoothstep(0.006, 0.018, w));
+        d += 0.40 * (noise(vec2(r * 190.0, 7.5)) - 0.5) * (1.0 - smoothstep(0.0018, 0.0055, w));
+        d *= 1.0 - 0.9 * (smoothstep(0.60 - w * 20.0, 0.62, t) - smoothstep(0.67, 0.69 + w * 20.0, t));
+        d *= smoothstep(0.0, 0.07, t) * (1.0 - smoothstep(0.93, 1.0, t)) * mix(0.45, 1.0, smoothstep(0.1, 0.35, t));
+        vec3 L = normalize(uSunPos - vC + vec3(1e-4)), oc = vW - vC;
+        float tc = -dot(oc, L);
+        float shadow = tc > 0.0 ? smoothstep(vPR * 0.97, vPR * 1.04, length(oc + L * tc)) : 1.0;
+        vec3 col = mix(vec3(0.55, 0.44, 0.32), vec3(0.93, 0.85, 0.70), noise(vec2(r * 9.0, 12.0)));
+        gl_FragColor = vec4(col * (0.06 + 0.94 * shadow), clamp(d, 0.0, 0.95));
+      }`
+  });
+}
+
+// ==================== THIÊN HÀ ====================
+function createGlowTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+  for (let i = 0; i <= 16; i++) { const t = i / 16; g.addColorStop(t, `rgba(255,255,255,${(Math.exp(-t * t * 9) * (1 - t)).toFixed(3)})`); }
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(c);
+}
+const galaxyGlowTex = createGlowTexture();
+
+function buildGalaxy(group, cfg, r) {
+  const R = r * 4.4 * (cfg.diskScale || 1);
+  const arms = cfg.arms || 4, isEll = cfg.galaxyShape === 'elliptical';
+  const cCore = new THREE.Color(cfg.color || '#fef08a'), cArm = new THREE.Color(cfg.armColor || '#38bdf8');
+  const tilt = new THREE.Group(), spin = new THREE.Group();
+  tilt.rotation.x = cfg.tiltX !== undefined ? cfg.tiltX : 0.38;
+  tilt.rotation.z = cfg.tiltZ || 0.15;
+  tilt.add(spin); group.add(tilt);
+
+  if (!isEll) {
+    const diskMat = new THREE.ShaderMaterial({
+      uniforms: { uCore: { value: cCore }, uArm: { value: cArm }, uArms: { value: arms }, uR: { value: R }, uSeed: { value: Math.random() * 20 } },
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      extensions: { derivatives: true },
+      vertexShader: `uniform float uR; varying vec2 vP; void main(){ vP = position.xz / uR; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `
+        uniform vec3 uCore, uArm; uniform float uArms, uSeed; varying vec2 vP; ${sharedNoiseGLSL}
+        float gfbm(vec2 p, float px){ float v = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { v += a * mix(noise(p), 0.5, smoothstep(0.35, 1.0, px)); p = mat2(1.6, 1.2, -1.2, 1.6) * p; px *= 2.0; a *= 0.5; } return v; }
+        void main(){
+          float r = length(vP); if (r > 1.0) discard;
+          float px = length(fwidth(vP));
+          float a = atan(vP.y, vP.x), wind = r * 4.6;
+          float cs = cos(wind), sn = sin(wind);
+          vec2 q = mat2(cs, -sn, sn, cs) * vP;           // toạ độ xoáy theo nhánh, liền mạch
+          float n = gfbm(q * 9.0 + uSeed, px * 9.0), n2 = gfbm(q * 26.0 - uSeed, px * 26.0);
+          float phase = uArms * (a - wind) + (n - 0.5) * 3.2;
+          float arm = pow(0.5 + 0.5 * cos(phase), 2.6);
+          float dust = pow(0.5 + 0.5 * cos(phase + 1.25), 7.0) * smoothstep(0.38, 0.68, n2 + (n - 0.5) * 0.6) * smoothstep(0.1, 0.22, r);
+          float fall = exp(-r * 3.0) * (1.0 - smoothstep(0.7, 1.0, r));
+          float dens = fall * (0.22 + 1.55 * arm * (0.35 + 1.3 * n2 * n2 * 2.0));
+          vec3 col = mix(uCore, uArm, smoothstep(0.08, 0.42, r)) * dens * 1.15;
+          col += vec3(1.0, 0.32, 0.55) * smoothstep(0.66, 0.82, gfbm(q * 34.0 + 5.0, px * 34.0)) * arm * fall * 2.2 * smoothstep(0.15, 0.3, r);
+          col *= 1.0 - 0.82 * dust;
+          col += mix(vec3(1.0, 0.95, 0.82), uCore, 0.45) * (exp(-r * r * 110.0) * 1.15 + exp(-r * 13.0) * 0.55) * (1.0 - 0.45 * dust);
+          gl_FragColor = vec4(col, 1.0);
+        }`
+    });
+    const geo = new THREE.PlaneGeometry(R * 2, R * 2, 1, 1); geo.rotateX(-Math.PI / 2);
+    spin.add(new THREE.Mesh(geo, diskMat));
+  }
+
+  const count = isEll ? 16000 : 11000;
+  const pos = new Float32Array(count * 3), col = new Float32Array(count * 3), size = new Float32Array(count);
+  const gauss = () => (Math.random() + Math.random() + Math.random()) / 3 - 0.5;
+  for (let i = 0; i < count; i++) {
+    let t = Math.pow(Math.random(), isEll ? 2.2 : 1.25), c;
+    if (isEll) {
+      const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1), rad = t * R * 0.9;
+      pos.set([Math.sin(ph) * Math.cos(th) * rad, Math.cos(ph) * rad * 0.62, Math.sin(ph) * Math.sin(th) * rad * 0.85], i * 3);
+      c = cCore.clone().lerp(cArm, t).multiplyScalar(0.4);
+    } else {
+      const rad = t * R * 0.94;
+      const ang = ((i % arms) / arms) * Math.PI * 2 + t * 0.94 * 4.6 + gauss() * (1.1 - t * 0.4) + (i % 4 === 0 ? Math.random() * Math.PI * 2 : 0);
+      pos.set([Math.cos(ang) * rad, gauss() * R * 0.07 * (1 - t * 0.7), Math.sin(ang) * rad], i * 3);
+      c = cCore.clone().lerp(cArm, Math.min(1, t * 1.8)).lerp(new THREE.Color(0xffffff), Math.random() * 0.45).multiplyScalar(0.35 + Math.random() * 0.55);
+    }
+    col.set([c.r, c.g, c.b], i * 3);
+    size[i] = R * (0.0022 + Math.pow(Math.random(), 9) * 0.012);
+  }
+  const pg = new THREE.BufferGeometry();
+  pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  pg.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+  pg.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+  spin.add(new THREE.Points(pg, new THREE.ShaderMaterial({
+    uniforms: { uScale: fxUniforms.uScale }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `
+      uniform float uScale; attribute vec3 aColor; attribute float aSize; varying vec3 vC;
+      void main(){
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        float s = aSize * length(modelMatrix[0].xyz) * uScale / max(1.0, -mv.z);
+        vC = aColor * min(1.0, s / 1.4); gl_PointSize = clamp(s, 1.4, 9.0);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `varying vec3 vC; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC, exp(-d * d * 3.5) * (1.0 - smoothstep(0.75, 1.0, d))); }`
+  })));
+
+  const glow = (scale, color, opacity) => {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: galaxyGlowTex, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    sp.scale.set(scale, scale * (isEll ? 0.75 : 0.6), 1); group.add(sp);
+  };
+  if (isEll) { glow(R * 1.9, cCore, 0.55); glow(R * 0.6, cCore, 0.8); }
+  else glow(R * 0.34, cCore, 0.55);
+  group.userData.spiralPoints = spin;
+  return R;
+}
 
 // ==================== DỰNG MESH 3D ====================
 function buildCelestialMesh(cfg) {
@@ -1234,17 +1718,17 @@ function buildCelestialMesh(cfg) {
 
   if (cfg.kind === 'blackhole' || cfg.kind === 'quasar') {
     const isQuasar = cfg.kind === 'quasar';
-    group.add(new THREE.Mesh(new THREE.SphereGeometry(r, 48, 48), new THREE.MeshBasicMaterial({ color: 0x000000 })));
+    { const hz = new THREE.Mesh(new THREE.SphereGeometry(r, 48, 48), new THREE.MeshBasicMaterial({ color: 0x000000 })); hz.visible = !composer; group.add(hz); }
 
     const lensMat = createGravitationalLensShaderMaterial(isQuasar);
     animatedShaders.push(lensMat);
     const lensMesh = new THREE.Mesh(new THREE.RingGeometry(r * 1.01, r * 2.4, 72), lensMat);
-    group.add(lensMesh);
+    lensMesh.visible = !composer; group.add(lensMesh);
     group.userData.lensMesh = lensMesh;
 
     const diskMat = createAccretionShaderMaterial(isQuasar);
     animatedShaders.push(diskMat);
-    const diskMesh = new THREE.Mesh(new THREE.RingGeometry(r * 1.15, r * (isQuasar ? 6.6 : 5.6), 96), diskMat);
+    const diskMesh = new THREE.Mesh(new THREE.RingGeometry(r * 1.15, r * (isQuasar ? 6.6 : 5.6), 192), diskMat);
     diskMesh.rotation.x = Math.PI * 0.43;
     diskMesh.rotation.y = 0.2;
     group.add(diskMesh);
@@ -1292,16 +1776,19 @@ function buildCelestialMesh(cfg) {
     const isRG = cfg.isRedGiant || false;
     const starMat = createStarSurfaceMaterial(cfg.color || (isWD ? '#e0f2fe' : '#fde047'), isRG, isWD);
     animatedShaders.push(starMat);
-    const starMesh = new THREE.Mesh(new THREE.SphereGeometry(r, 48, 48), starMat);
+    const starMesh = new THREE.Mesh(new THREE.SphereGeometry(r, 128, 96), starMat);
     group.add(starMesh);
     group.userData.starMesh = starMesh;
     group.userData.starMat = starMat;
 
     const coronaColor = isWD ? '#bae6fd' : (isRG ? '#ea580c' : (cfg.color || '#fbbf24'));
     const coronaMat = createBackSideGlowMaterial(coronaColor, isWD ? 2.8 : 3.3, isWD ? 1.35 : 1.25);
-    const coronaMesh = new THREE.Mesh(new THREE.SphereGeometry(r * (isWD ? 1.65 : 1.45), 36, 36), coronaMat);
+    const coronaMesh = new THREE.Mesh(new THREE.SphereGeometry(r * (isWD ? 1.65 : 1.45), 96, 72), coronaMat);
     group.add(coronaMesh);
     group.userData.coronaMat = coronaMat;
+    const flareSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: starburstTex, color: new THREE.Color(coronaColor), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.7, fog: false }));
+    flareSprite.scale.setScalar(r * (isWD ? 6 : 8));
+    group.add(flareSprite);
 
     // Tinh vân hành tinh (Planetary Nebula) bao quanh Sao Lùn Trắng mới hình thành
     if (cfg.hasPlanetaryNebula) {
@@ -1318,81 +1805,28 @@ function buildCelestialMesh(cfg) {
     }
 
   } else if (cfg.kind === 'galaxy') {
-    group.add(new THREE.Mesh(new THREE.SphereGeometry(r * 0.34, 32, 32), new THREE.MeshBasicMaterial({ color: cfg.color || 0xfef08a })));
-    group.add(new THREE.Mesh(new THREE.SphereGeometry(r * 0.9, 32, 32), createBackSideGlowMaterial(cfg.color || '#fef08a', 2.8, 1.0)));
-
-    const spiralContainer = new THREE.Group();
-    spiralContainer.rotation.x = cfg.tiltX !== undefined ? cfg.tiltX : 0.38;
-    spiralContainer.rotation.z = cfg.tiltZ || 0.15;
-
-    const pCount = 7000;
-    const pGeo = new THREE.BufferGeometry();
-    const pPos = new Float32Array(pCount * 3);
-    const pCol = new Float32Array(pCount * 3);
-    const arms = cfg.arms || 4;
-    const isElliptical = cfg.galaxyShape === 'elliptical';
-    const cCore = new THREE.Color(cfg.color || 0xfef08a);
-    const cMid = new THREE.Color(cfg.armColor || 0x38bdf8);
-    const cOuter = new THREE.Color(0x818cf8);
-
-    for (let i = 0; i < pCount; i++) {
-      const distRatio = Math.pow(Math.random(), isElliptical ? 1.85 : 1.45);
-      const rad = r * 0.18 + distRatio * r * 4.1;
-      if (isElliptical) {
-        const angle = Math.random() * Math.PI * 2, phi = Math.acos(2 * Math.random() - 1);
-        pPos[i * 3] = Math.sin(phi) * Math.cos(angle) * rad;
-        pPos[i * 3 + 1] = Math.cos(phi) * rad * 0.62;
-        pPos[i * 3 + 2] = Math.sin(phi) * Math.sin(angle) * rad;
-      } else {
-        const armAngle = ((i % arms) / arms) * Math.PI * 2;
-        const spread = ((Math.random() + Math.random() + Math.random()) / 3 - 0.5) * (0.45 + distRatio * 0.85);
-        const angle = armAngle + distRatio * 4.4 + spread;
-        pPos[i * 3] = Math.cos(angle) * rad;
-        pPos[i * 3 + 1] = (Math.random() - 0.5) * r * 0.22 * (1 - distRatio * 0.72);
-        pPos[i * 3 + 2] = Math.sin(angle) * rad;
-      }
-      const mixC = distRatio < 0.5 ? cCore.clone().lerp(cMid, distRatio * 2.0) : cMid.clone().lerp(cOuter, (distRatio - 0.5) * 2.0);
-      pCol[i * 3] = mixC.r; pCol[i * 3 + 1] = mixC.g; pCol[i * 3 + 2] = mixC.b;
-    }
-    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
-    pGeo.setAttribute('color', new THREE.BufferAttribute(pCol, 3));
-    spiralContainer.add(new THREE.Points(pGeo, new THREE.PointsMaterial({
-      size: Math.max(0.55, r * 0.055), map: softStarSpriteTex, vertexColors: true, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false
-    })));
-    group.add(spiralContainer);
-    group.userData.spiralPoints = spiralContainer;
+    group.userData.galaxyR = buildGalaxy(group, cfg, r);
 
   } else {
-    const { map, bumpMap, cloudMap } = createPlanetTextures(cfg.texStyle || (cfg.kind === 'moon' ? 'moon' : 'rocky'), cfg.color, cfg.secColor || '#64748b');
     const isEarth = cfg.texStyle === 'earth';
-    const planetMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(r, 48, 48),
-      new THREE.MeshStandardMaterial({ map, bumpMap, bumpScale: isEarth ? 0.16 : 0.24, roughness: isEarth ? 0.58 : 0.86, metalness: isEarth ? 0.12 : 0.04 })
-    );
+    let surfMat;
+    if (isEarth) { surfMat = createEarthMaterial(); group.userData.earthMat = surfMat; }
+    else { surfMat = createPlanetSurfaceMaterial(cfg.texStyle, cfg.color, cfg.secColor, Math.random() * 20); group.userData.surfMat = surfMat; }
+    animatedShaders.push(surfMat);
+    const planetMesh = new THREE.Mesh(new THREE.SphereGeometry(r, 128, 96), surfMat);
     group.add(planetMesh);
     group.userData.planetMesh = planetMesh;
 
-    if (cloudMap) {
-      const cloudMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(r * 1.018, 48, 48),
-        new THREE.MeshStandardMaterial({ map: cloudMap, transparent: true, opacity: 0.82, depthWrite: false, roughness: 0.9 })
-      );
-      group.add(cloudMesh);
-      group.userData.cloudMesh = cloudMesh;
-    }
-
     if (cfg.kind === 'planet') {
-      group.add(new THREE.Mesh(
-        new THREE.SphereGeometry(r * 1.18, 36, 36),
-        createBackSideGlowMaterial(isEarth ? 0x38bdf8 : cfg.color, 3.4, isEarth ? 0.95 : 0.42)
-      ));
+      const atmoMat = createAtmosphereMaterial(isEarth ? 0x4aa8ff : cfg.color, isEarth ? 2.6 : 3.2, isEarth ? 1.35 : 0.55);
+      group.add(new THREE.Mesh(new THREE.SphereGeometry(r * 1.16, 96, 72), atmoMat));
+      group.userData.atmoMat = atmoMat;
     }
 
     if (cfg.hasRings) {
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(r * 1.35, r * 2.4, 96),
-        new THREE.MeshBasicMaterial({ map: createSaturnRingTexture(), side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
-      );
+      const ringMat = createRingMaterial(r);
+      group.userData.ringMat = ringMat;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(r * 1.35, r * 2.4, 192, 1), ringMat);
       ring.rotation.x = Math.PI * 0.42;
       group.add(ring);
     }
@@ -1408,7 +1842,7 @@ function buildCelestialMesh(cfg) {
   scene.add(streamPoints);
   group.userData.accretionStream = streamPoints;
 
-  const hitSphere = new THREE.Mesh(new THREE.SphereGeometry(Math.max(r * 1.75, 2.4), 12, 12), new THREE.MeshBasicMaterial({ visible: false }));
+  const hitSphere = new THREE.Mesh(new THREE.SphereGeometry(cfg.kind === 'galaxy' ? r * 1.6 : Math.max(r * 1.75, 2.4), 16, 12), new THREE.MeshBasicMaterial({ visible: false }));
   group.add(hitSphere);
   scene.add(group);
   return { group, hitMesh: hitSphere };
@@ -1670,7 +2104,12 @@ function shredPlanet(planet, mode = 'shatter', attractor = null) {
   const mass = planet.solarMass;
   removeBody(planet);
 
-  if (mode === 'tidal') {
+  if (mode === 'swallow' && attractor) {
+    spawnShockwave(pos, 0x93c5fd, 60);
+    updateBodyPhysicalParams(attractor, attractor.solarMass + mass, null, true);
+    if (attractor.group.userData.diskMat) attractor.group.userData.diskMat.uniforms.uFlareBoost.value = 1.6;
+    showToast(`🌊 ${attractor.name} nuốt trọn ${name}, phát ra sóng hấp dẫn!`);
+  } else if (mode === 'tidal') {
     spawnShockwave(pos, 0xf97316, 22);
     spawnDebrisCloud(pos, vel, 95, [0xfbbf24, 0xf97316, 0xef4444, 0x94a3b8], 5, 12, attractor);
     if (attractor) {
@@ -1742,14 +2181,25 @@ function addOrbitRing(radius) {
   staticLines.push(line);
 }
 
-function spawnShockwave(pos, colorHex = 0xfbbf24, maxScale = 25) {
-  const mesh = new THREE.Mesh(
-    new THREE.RingGeometry(0.4, 1.15, 48),
-    new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })
-  );
-  mesh.position.copy(pos); mesh.rotation.x = Math.PI / 2;
+function spawnShockwave(pos, colorHex = 0xfbbf24, maxScale = 25, fx = true) {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(colorHex) }, uFade: { value: 1 } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: `varying vec3 vN, vV, vObj; void main(){ vObj = position; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `
+      uniform vec3 uColor; uniform float uFade; varying vec3 vN, vV, vObj; ${sharedNoiseGLSL}
+      void main(){
+        float f = abs(dot(normalize(vN), normalize(vV)));
+        float n = 0.55 + 0.9 * noise3(normalize(vObj) * 4.0 + uFade * 3.0);
+        float rim = pow(1.0 - f, 2.2) * n, body = 0.1 * f;
+        gl_FragColor = vec4(mix(uColor, vec3(1.0), rim * 0.4) * (rim * 2.4 + body), (rim * 0.9 + body * 0.5) * uFade);
+      }`
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 28), mat);
+  mesh.position.copy(pos);
   scene.add(mesh);
-  shockwaves.push({ mesh, age: 0, maxScale });
+  shockwaves.push({ mesh, age: 0, maxScale, speed: 0.55 });
+  if (fx) spawnImpactFX(pos, Math.max(1.2, maxScale * 0.13), colorHex);
 }
 
 function computeCircularOrbitVelocity(pos, attractor) {
@@ -1762,7 +2212,7 @@ function computeCircularOrbitVelocity(pos, attractor) {
 
 function flyCameraToBody(body) {
   followTarget = body;
-  const dist = Math.max(body.radius * 5.2, 11);
+  const dist = body.kind === 'galaxy' ? body.group.userData.galaxyR * 1.7 : Math.max(body.radius * 5.2, 11);
   cameraFlyGoal = { body, offset: new THREE.Vector3(dist * 0.85, dist * 0.55, dist * 1.05) };
   showToast(`🔍 Bay tới cận cảnh: ${body.name}`);
 }
@@ -1831,8 +2281,8 @@ function loadScenario(name) {
       { name: 'Sao Thổ', type: 'Khí khổng lồ', r: 186, mEarth: 95.2, radKm: 58232, dist: '9.58 AU', gh: 12, tex: 'gas', hasRings: true, col: '#eab308', sec: '#854d0e', desc: 'Sở hữu hệ vành đai băng và vệ tinh Titan.', moons: [
         { name: 'Vệ tinh Titan', d: 21.0, mEarth: 0.0225, radKm: 2574, periodDays: 15.95, col: '#f59e0b', sec: '#b45309', desc: 'Mặt trăng có khí quyển dày đặc.' }
       ]},
-      { name: 'Sao Thiên Vương', type: 'Băng khổng lồ', r: 232, mEarth: 14.5, radKm: 25362, dist: '19.2 AU', gh: 8, col: '#38bdf8', sec: '#0284c7', desc: 'Trục tự quay nghiêng 98 độ.' },
-      { name: 'Sao Hải Vương', type: 'Băng khổng lồ', r: 274, mEarth: 17.1, radKm: 24622, dist: '30.1 AU', gh: 10, col: '#2563eb', sec: '#1e3a8a', desc: 'Hành tinh xa Mặt Trời nhất.' }
+      { name: 'Sao Thiên Vương', type: 'Băng khổng lồ', r: 232, mEarth: 14.5, radKm: 25362, dist: '19.2 AU', gh: 8, tex: 'gas', col: '#7dd3fc', sec: '#0284c7', desc: 'Trục tự quay nghiêng 98 độ.' },
+      { name: 'Sao Hải Vương', type: 'Băng khổng lồ', r: 274, mEarth: 17.1, radKm: 24622, dist: '30.1 AU', gh: 10, tex: 'gas', col: '#2563eb', sec: '#1e3a8a', desc: 'Hành tinh xa Mặt Trời nhất.' }
     ];
 
     planets.forEach((p, idx) => {
@@ -2142,14 +2592,14 @@ function getPresetConfig(presetKey) {
     gas: { name: 'Khí Khổng Lồ Mới', typeLabel: 'Khí khổng lồ', kind: 'planet', solarMass: 300 / EARTH_PER_SUN, greenhouseK: 12, texStyle: 'gas', hasRings: true, color: '#f59e0b', secColor: '#b45309', desc: 'Hành tinh khí khổng lồ có vành đai băng.' },
     sun: { name: 'Sao Dãy Chính (1 M☉)', typeLabel: 'Sao dãy chính (G2V)', kind: 'star', solarMass: 1.0, ageYears: 4.6e9, color: '#fde047', desc: 'Ngôi sao giống Mặt Trời (< 8 M☉), kết thúc vòng đời thành Sao Lùn Trắng.' },
     whitedwarf: { name: 'Sao Lùn Trắng (0.6 M☉)', typeLabel: 'Sao Lùn Trắng suy biến', kind: 'whitedwarf', solarMass: 0.6, radiusKm: 6200, luminosity: 0.02, baseTempK: 30000, color: '#e0f2fe', desc: 'Tàn dư lõi sao đặc như Trái Đất. Tăng khối lượng > 1.44 M☉ sẽ nổ Siêu tân tinh loại Ia!' },
-    bluegiant: { name: 'Sao Siêu Lớn Xanh (22 M☉)', typeLabel: 'Sao siêu khổng lồ xanh', kind: 'star', solarMass: 22, ageYears: 5e6, color: '#60a5fa', desc: 'Ngôi sao khối lượng lớn (≥ 20 M☉) sẽ nổ Siêu tân tinh và sụp đổ thành Hố Đen!' },
+    bluegiant: { name: 'Sao Siêu Lớn Xanh (22 M☉)', typeLabel: 'Sao siêu khổng lồ xanh', kind: 'star', solarMass: 22, ageYears: 1e6, color: '#60a5fa', desc: 'Ngôi sao khối lượng lớn (≥ 20 M☉) sẽ nổ Siêu tân tinh và sụp đổ thành Hố Đen!' },
     neutron: { name: 'Sao Neutron Pulsar', typeLabel: 'Sao Neutron siêu đặc', kind: 'neutron', solarMass: 1.5, baseTempK: 700000, color: '#38bdf8', desc: 'Vật thể suy biến siêu đặc tạo giếng không-thời gian cực sâu.' },
     blackhole: { name: 'Hố Đen (10 M☉)', typeLabel: 'Hố đen khối lượng sao', kind: 'blackhole', solarMass: 10, isPinned: true, color: '#f97316', desc: 'Hố đen bẻ cong không-thời gian cực đại.' },
     quasar: { name: 'Quasar Chuẩn Tinh', typeLabel: 'Quái vật hố đen phun tia plasma', kind: 'quasar', solarMass: 500000000, isPinned: true, color: '#38bdf8', desc: 'Hố đen siêu khối lượng phun hai luồng tia plasma.' },
-    magnetar: { name: 'Sao Từ Magnetar', typeLabel: 'Quái vật từ trường vũ trụ', kind: 'magnetar', solarMass: 2.1, baseTempK: 1200000, isPinned: true, color: '#e879f9', desc: 'Phát xung chấn động từ trường.' },
+    magnetar: { name: 'Sao Từ Magnetar', typeLabel: 'Quái vật từ trường vũ trụ', kind: 'magnetar', solarMass: 2.1, baseTempK: 1200000, color: '#e879f9', desc: 'Phát xung chấn động từ trường.' },
     hypergiant: { name: 'Siêu Khổng Lồ Đỏ 2-18', typeLabel: 'Sao Siêu Khổng Lồ Đỏ', kind: 'star', solarMass: 28, isRedGiant: true, giantExpansion: 45, baseTempK: 3200, color: '#ea580c', desc: 'Ngôi sao siêu khổng lồ đỏ cực dễ bị Hố đen hút xé lớp vỏ khí!' },
     wormhole: { name: 'Lỗ Giun (Wormhole)', typeLabel: 'Cổng phản hấp dẫn (-G)', kind: 'wormhole', solarMass: 45000, isPinned: true, isRepulsor: true, color: '#a855f7', desc: 'Tạo trường phản hấp dẫn đẩy vồng không-thời gian.' },
-    galaxy: { name: 'Thiên Hà Xoắn Ốc Mới', typeLabel: 'Thiên hà xoắn ốc', kind: 'galaxy', solarMass: 1.2e12, radiusKm: 55000 * KM_PER_LY, baseTempK: 15, isPinned: true, color: '#fef08a', armColor: '#c084fc', desc: 'Thiên hà xoắn ốc chứa hàng trăm tỷ ngôi sao.' }
+    galaxy: { name: 'Thiên Hà Xoắn Ốc Mới', typeLabel: 'Thiên hà xoắn ốc', kind: 'galaxy', solarMass: 1.2e12, radiusKm: 55000 * KM_PER_LY, diskScale: 1.9, baseTempK: 15, isPinned: true, color: '#fef08a', armColor: '#c084fc', desc: 'Thiên hà xoắn ốc chứa hàng trăm tỷ ngôi sao.' }
   };
   return presets[presetKey] || presets.rocky;
 }
@@ -2173,18 +2623,29 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     if (hits.length > 0 && hits[0].object.userData.bodyRef) startDraggingBody(hits[0].object.userData.bodyRef);
   } else if (interactionMode === 'place') {
     const pt = getSmartWorldPoint();
-    const cfg = getPresetConfig(activePreset);
+    const cfg = activeConfig();
     cfg.x = pt.x; cfg.y = pt.y; cfg.z = pt.z;
+    if (cfg.__place === 'free' || cfg.__place === 'custom') {
+      if (cfg.__place === 'custom') {
+        const sp = cfg.__speed * UNIT_PER_KMS, an = cfg.__ang * Math.PI / 180;
+        cfg.vx = Math.cos(an) * sp; cfg.vz = Math.sin(an) * sp;
+      }
+      showToast(`📍 Đã đặt ${cfg.name} (${cfg.__place === 'custom' ? cfg.__speed + ' km/s' : 'đứng yên'})`);
+      selectBody(addBody(cfg));
+      return;
+    }
+    const forceOrbit = cfg.__place === 'circ';
 
-    if (bodies.length > 0 && !cfg.isRepulsor && !cfg.isPinned) {
+    const peers = bodies.filter(b => (b.kind === 'galaxy') === (cfg.kind === 'galaxy'));
+    if (peers.length > 0 && !cfg.isRepulsor && !cfg.isPinned) {
       let attractor = null;
       if (cfg.kind === 'moon') {
         let minDist = Infinity;
         for (const b of bodies) if ((b.kind === 'planet' || b.kind === 'star') && pt.distanceTo(b.pos) < minDist) { minDist = pt.distanceTo(b.pos); attractor = b; }
       }
       if (!attractor) {
-        attractor = bodies[0];
-        for (const b of bodies) if (b.solarMass > attractor.solarMass) attractor = b;
+        attractor = peers[0];
+        for (const b of peers) if (b.solarMass > attractor.solarMass) attractor = b;
       }
 
       const distToAttractor = pt.distanceTo(attractor.pos);
@@ -2195,7 +2656,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
         const vOrb = computeCircularOrbitVelocity(pt, attractor).multiplyScalar(0.45);
         cfg.vx = vOrb.x; cfg.vy = vOrb.y; cfg.vz = vOrb.z;
         showToast(`🌀 ${cfg.name} nằm trong vùng hút của ${attractor.name} — đang bị kéo xoáy & xé vật chất!`);
-      } else if (document.getElementById('chk-spawn-orbit').checked) {
+      } else if (forceOrbit || document.getElementById('chk-spawn-orbit').checked) {
         const vOrb = computeCircularOrbitVelocity(pt, attractor);
         cfg.vx = vOrb.x; cfg.vy = vOrb.y; cfg.vz = vOrb.z;
         showToast(`📍 Đã đặt ${cfg.name} vào quỹ đạo quanh ${attractor.name}`);
@@ -2205,7 +2666,8 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     } else {
       showToast(`📍 Đã đặt: ${cfg.name}`);
     }
-    selectBody(addBody(cfg));
+    const placed = addBody(cfg); selectBody(placed);
+    if (placed.kind === 'galaxy' && camera.position.distanceTo(placed.pos) < placed.group.userData.galaxyR * 2.2) flyCameraToBody(placed);
   } else if (interactionMode === 'launch') {
     const pt = getSmartWorldPoint();
     isLaunching = true; controls.enabled = false; launchStartPos.copy(pt);
@@ -2236,7 +2698,7 @@ window.addEventListener('pointerup', (e) => {
     draggedBody.isBeingDragged = false;
     if (!draggedBody.isPinned && !draggedBody.isRepulsor && bodies.length > 1) {
       let attractor = null;
-      for (const b of bodies) if (b !== draggedBody && (!attractor || b.solarMass > attractor.solarMass)) attractor = b;
+      for (const b of bodies) if (b !== draggedBody && (b.kind === 'galaxy') === (draggedBody.kind === 'galaxy') && (!attractor || b.solarMass > attractor.solarMass)) attractor = b;
       if (attractor) {
         const dist = draggedBody.pos.distanceTo(attractor.pos);
         const isCompact = (attractor.kind === 'blackhole' || attractor.kind === 'quasar' || attractor.kind === 'neutron' || attractor.kind === 'magnetar');
@@ -2257,7 +2719,7 @@ window.addEventListener('pointerup', (e) => {
     updateMouseNDC(e.clientX, e.clientY);
     const endPt = getSmartWorldPoint();
     clearLaunchArrow(); controls.enabled = true;
-    const cfg = getPresetConfig(activePreset);
+    const cfg = activeConfig();
     cfg.isPinned = false; cfg.x = launchStartPos.x; cfg.y = launchStartPos.y; cfg.z = launchStartPos.z;
     const dragVec = new THREE.Vector3().subVectors(endPt, launchStartPos);
     const baseOrbitalSpeed = (2 * Math.PI * AU_UNITS) / SECONDS_PER_YEAR;
@@ -2267,6 +2729,19 @@ window.addEventListener('pointerup', (e) => {
 });
 
 // ==================== ĐỘNG LỰC HỌC VẬT LÝ & HÚT THỦY TRIỀU ====================
+function moonShouldRelease(b) {
+  const P = b.parentBody; let dom = null, best = 0;
+  for (const o of bodies) {
+    if (o === P || o === b || o.kind === 'galaxy') continue;
+    const f = o.solarMass / Math.max(1, o.pos.distanceToSquared(P.pos));
+    if (f > best) { best = f; dom = o; }
+  }
+  for (const o of bodies) {
+    if (o === P || o === b || o === dom || o.solarMass < 0.05) continue;
+    if (o.pos.distanceTo(P.pos) < Math.max(60, b.orbitRadius * 10)) return true;
+  }
+  return false;
+}
 function stepPhysics(dt) {
   if (isPaused) return;
   const dtSim = dt * timeSpeed;
@@ -2315,7 +2790,7 @@ function stepPhysics(dt) {
   for (const b of bodies) {
     if (b.kind === 'magnetar') {
       b.flareTimer += dt;
-      if (b.flareTimer > 4.5) { b.flareTimer = 0; spawnShockwave(b.pos, 0xe879f9, 55); }
+      if (b.flareTimer > 4.5) { b.flareTimer = 0; spawnShockwave(b.pos, 0xe879f9, 55, false); }
     }
   }
 
@@ -2333,6 +2808,7 @@ function stepPhysics(dt) {
       for (let j = i + 1; j < n; j++) {
         const bi = bodies[i], bj = bodies[j];
         if (bi.parentBody === bj || bj.parentBody === bi) continue;
+        if ((bi.kind === 'galaxy') !== (bj.kind === 'galaxy')) continue; // khác thang khoảng cách
 
         const diff = new THREE.Vector3().subVectors(bj.pos, bi.pos);
         const distSq = diff.lengthSq();
@@ -2375,6 +2851,10 @@ function stepPhysics(dt) {
     for (let i = 0; i < bodies.length; i++) {
       const b = bodies[i];
       if (b.isBeingDragged || b.isPinned) continue;
+      if (b.parentBody && bodies.includes(b.parentBody) && moonShouldRelease(b)) {
+        b.parentBody = null;
+        showToast(`🌙 ${b.name} bị lực hấp dẫn của vật thể khối lượng lớn kéo khỏi quỹ đạo!`);
+      }
       if (b.parentBody && bodies.includes(b.parentBody)) {
         const omega = Math.sqrt((G * b.parentBody.solarMass) / Math.pow(b.orbitRadius, 3));
         b.orbitAngle += omega * h;
@@ -2389,7 +2869,8 @@ function stepPhysics(dt) {
 
   for (let i = bodies.length - 1; i >= 0; i--) {
     const b = bodies[i];
-    if (b.kind !== 'planet' && b.kind !== 'moon' && b.kind !== 'star' && b.kind !== 'whitedwarf') continue;
+    const isNS = b.kind === 'neutron' || b.kind === 'magnetar';
+    if (b.kind !== 'planet' && b.kind !== 'moon' && b.kind !== 'star' && b.kind !== 'whitedwarf' && !isNS) continue;
 
     let maxStressRate = 0, dominantAttractor = null;
     if (allowRoche && !b.isBeingDragged) {
@@ -2398,6 +2879,7 @@ function stepPhysics(dt) {
         const isCompactTidal = (other.kind === 'blackhole' || other.kind === 'quasar' || other.kind === 'neutron' || other.kind === 'magnetar');
         const isGasGiantTidal = (other.kind === 'planet' && other.solarMass > 40 / EARTH_PER_SUN && (b.kind === 'planet' || b.kind === 'moon'));
         if (!isCompactTidal && !isGasGiantTidal) continue;
+        if (isNS && other.kind !== 'blackhole' && other.kind !== 'quasar') continue;
         if (other.solarMass <= b.solarMass * 1.1) continue;
 
         const victimSizeBonus = (b.kind === 'star' && b.isRedGiant) ? b.radius * 1.35 : b.radius * 0.9;
@@ -2413,7 +2895,8 @@ function stepPhysics(dt) {
     b.tidalAttractor = dominantAttractor;
 
     if (maxStressRate > 0 && dominantAttractor) {
-      b.tidalStress = Math.min(1, b.tidalStress + dt * maxStressRate);
+      b.tidalStress = Math.min(1, b.tidalStress + dt * maxStressRate * (isNS ? 0.55 : 1)); // sao neutron rất "cứng"
+      if (isNS && b.isPinned) { b.isPinned = false; showToast(`🕳️ Lực hấp dẫn của ${dominantAttractor.name} đã giật ${b.name} khỏi vị trí ghim!`); }
 
       if (!b.isPinned && !b.isBeingDragged) {
         const toBH = new THREE.Vector3().subVectors(dominantAttractor.pos, b.pos);
@@ -2423,7 +2906,7 @@ function stepPhysics(dt) {
         b.pos.addScaledVector(tangDir, dt * (14.0 + b.tidalStress * 22.0) * gravityMult);
       }
 
-      b.group.lookAt(dominantAttractor.pos);
+      if (!isNS) b.group.lookAt(dominantAttractor.pos);
       const stretch = 1 + b.tidalStress * 1.55;
       const squeeze = 1 / Math.sqrt(stretch);
       const targetMesh = b.group.userData.starMesh || b.group.userData.planetMesh;
@@ -2437,8 +2920,10 @@ function stepPhysics(dt) {
         );
       }
 
-      if (b.tidalStress >= 1 || b.pos.distanceTo(dominantAttractor.pos) < dominantAttractor.radius * 1.15) {
-        shredPlanet(b, 'tidal', dominantAttractor);
+      // Sao neutron chỉ bị xé bởi hố đen nhỏ (< 15 M☉); hố đen lớn hơn nuốt nguyên khối
+      const reached = b.pos.distanceTo(dominantAttractor.pos) < dominantAttractor.radius * 1.15;
+      if (reached || (b.tidalStress >= 1 && (!isNS || dominantAttractor.solarMass < 15))) {
+        shredPlanet(b, isNS && dominantAttractor.solarMass >= 15 ? 'swallow' : 'tidal', dominantAttractor);
         return;
       }
     } else {
@@ -2478,6 +2963,12 @@ function animate() {
   const elapsed = clock.elapsedTime;
 
   spacetimeUniforms.uTime.value = elapsed;
+  starUniforms.uTime.value = elapsed;
+  skyMesh.position.copy(camera.position);
+  fxUniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+  updateFX(dt);
+  impactLight.intensity *= Math.exp(-4 * dt);
+  if (gradePass) { gradePass.uniforms.uTime.value = elapsed; gradePass.uniforms.uFlash.value *= Math.exp(-5 * dt); }
   for (let i = 0; i < animatedShaders.length; i++) {
     if (animatedShaders[i].uniforms && animatedShaders[i].uniforms.uTime) animatedShaders[i].uniforms.uTime.value = elapsed;
   }
@@ -2505,6 +2996,10 @@ function animate() {
 
   for (const b of bodies) {
     b.group.position.copy(b.pos);
+    if (b.kind === 'planet' || b.kind === 'moon') {
+      const lp = nearestLightPos(b), ud = b.group.userData;
+      for (const m of [ud.atmoMat, ud.earthMat, ud.surfMat, ud.ringMat]) if (m) m.uniforms.uSunPos.value.copy(lp);
+    }
 
     if (b.group.userData.planetaryNebula && !isPaused) {
       const pn = b.group.userData.planetaryNebula;
@@ -2517,7 +3012,7 @@ function animate() {
     if (streamPts) {
       if (b.tidalStress > 0.04 && b.tidalAttractor && bodies.includes(b.tidalAttractor)) {
         streamPts.visible = true;
-        streamPts.material.color.setHex(b.kind === 'star' ? 0xfb923c : (b.kind === 'whitedwarf' ? 0xbae6fd : 0xfbbf24));
+        streamPts.material.color.setHex(b.kind === 'star' ? 0xfb923c : (b.kind === 'whitedwarf' || b.kind === 'neutron' ? 0xbae6fd : (b.kind === 'magnetar' ? 0xe879f9 : 0xfbbf24)));
         const attr = streamPts.geometry.attributes.position;
         const count = attr.count;
         const bhPos = b.tidalAttractor.pos;
@@ -2546,7 +3041,9 @@ function animate() {
     } else if (b.kind === 'galaxy' && b.group.userData.spiralPoints) {
       b.group.userData.spiralPoints.rotation.y += dt * 0.08;
     } else if (b.tidalStress <= 0.01) {
-      b.group.rotation.y += dt * 0.35;
+      const sh = SPIN_HOURS[b.name] || 24, sg = sh < 0 ? -1 : 1;
+      const sr = (2 * Math.PI / (Math.abs(sh) * 3600)) * timeSpeed;
+      (b.group.userData.ringMat ? b.group.userData.planetMesh : b.group).rotation.y += (isPaused ? 0 : dt) * sg * Math.min(3, Math.max(0.35, sr));
       if (b.group.userData.cloudMesh) b.group.userData.cloudMesh.rotation.y += dt * 0.14;
     }
 
@@ -2581,17 +3078,37 @@ function animate() {
 
   for (let i = shockwaves.length - 1; i >= 0; i--) {
     const sw = shockwaves[i];
-    sw.age += dt * 1.5;
-    const s = 1 + sw.age * sw.maxScale;
-    sw.mesh.scale.set(s, s, 1);
-    sw.mesh.material.opacity = Math.max(0, 1 - sw.age);
+    sw.age += dt * (sw.speed || 1.5);
+    const ease = 1 - Math.pow(1 - Math.min(1, sw.age), 3);
+    sw.mesh.scale.setScalar(1 + ease * sw.maxScale);
+    sw.mesh.material.uniforms.uFade.value = Math.max(0, 1 - sw.age);
     if (sw.age >= 1) { scene.remove(sw.mesh); shockwaves.splice(i, 1); }
   }
 
   formatCosmicTelemetry();
   updateInspectorLive();
   controls.update();
+  if (lensPass) {
+    camera.updateMatrixWorld();
+    const arr = lensPass.uniforms.uBH.value, tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    let n = 0;
+    for (const b of bodies) {
+      if ((b.kind !== 'blackhole' && b.kind !== 'quasar') || n >= 4) continue;
+      const pr = b.pos.clone().project(camera);
+      if (pr.z > 1) continue;
+      const h = 2 * camera.position.distanceTo(b.pos) * tanH;
+      arr[n].set(pr.x * 0.5 + 0.5, pr.y * 0.5 + 0.5, Math.min(2.5, 2.4 * b.radius / h), Math.min(2.5, b.radius / h));
+      n++;
+    }
+    lensPass.uniforms.uCount.value = n; lensPass.uniforms.uAspect.value = camera.aspect; lensPass.enabled = n > 0;
+  }
+  const _shk = new THREE.Vector3();
+  if (camShake > 0.01) {
+    _shk.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(camShake * camera.position.distanceTo(controls.target) * 0.01);
+    camera.position.add(_shk); camShake *= Math.exp(-3 * dt);
+  }
   if (composer) composer.render(); else renderer.render(scene, camera);
+  camera.position.sub(_shk);
 }
 
 function showToast(msg) {
@@ -2682,7 +3199,7 @@ document.getElementById('btn-shatter').addEventListener('click', () => { if (sel
 document.getElementById('btn-tidal-rip').addEventListener('click', () => {
   if (!selectedBody) return;
   let attractor = null;
-  for (const b of bodies) if (b !== selectedBody && (!attractor || b.solarMass > attractor.solarMass)) attractor = b;
+  for (const b of bodies) if (b !== selectedBody && (b.kind === 'galaxy') === (selectedBody.kind === 'galaxy') && (!attractor || b.solarMass > attractor.solarMass)) attractor = b;
   if (attractor) {
     selectedBody.parentBody = null; selectedBody.isPinned = false;
     const dir = new THREE.Vector3().subVectors(selectedBody.pos, attractor.pos).normalize();
@@ -2696,7 +3213,7 @@ document.getElementById('btn-tidal-rip').addEventListener('click', () => {
 });
 
 function setInteractionMode(mode) {
-  interactionMode = mode; clearLaunchArrow();
+  interactionMode = mode; clearLaunchArrow(); updateChip();
   ['select', 'drag', 'place', 'launch'].forEach(m => document.getElementById('mode-' + m).classList.toggle('active', mode === m));
   const hint = document.getElementById('mode-hint');
   if (mode === 'select') hint.innerHTML = '<b>Click</b> vào Mặt Trời để thử tiến hóa thành <b>Sao Khổng Lồ Đỏ → Tinh Vân → Sao Lùn Trắng</b>!';
@@ -2707,14 +3224,180 @@ function setInteractionMode(mode) {
 
 ['select', 'drag', 'place', 'launch'].forEach(m => document.getElementById('mode-' + m).addEventListener('click', () => setInteractionMode(m)));
 
+
+// ==================== BẢNG CẤU HÌNH THIÊN THỂ ====================
+const MASS_UNITS = { Me: ['M⊕', 1 / EARTH_PER_SUN], Mj: ['M♃', 317.8 / EARTH_PER_SUN], Msun: ['M☉', 1], Mmoon: ['M☾', 0.0123 / EARTH_PER_SUN] };
+const UNIT_PER_KMS = ((2 * Math.PI * AU_UNITS) / SECONDS_PER_YEAR) / 29.78;
+let pendingCfg = null, cfgKey = null, cfgBase = null, cfgPrevPreset = null;
+const cfgEl = (id) => document.getElementById('cf-' + id);
+const fnum = (v) => (v !== 0 && (Math.abs(v) >= 1e6 || Math.abs(v) < 1e-2)) ? v.toExponential(3) : String(Number(v.toPrecision(5)));
+const cfgInput = (id, label, val, ph = '', full = false) => `<label class="cfg-field${full ? ' full' : ''}">${label}<input type="text" id="cf-${id}" value="${val}" placeholder="${ph}" autocomplete="off"></label>`;
+const cfgCheck = (id, label, on) => `<label class="cfg-field cfg-check full"><input type="checkbox" id="cf-${id}" ${on ? 'checked' : ''}>${label}</label>`;
+const cfgColor = (id, label, val) => `<label class="cfg-field">${label}<input type="color" id="cf-${id}" value="${val}"></label>`;
+const cfgSelect = (id, label, opts, cur, full = false) => `<label class="cfg-field${full ? ' full' : ''}">${label}<select id="cf-${id}">${opts.map(o => `<option value="${o[0]}" ${o[0] === cur ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></label>`;
+
+function openCfg(key) {
+  const c = getPresetConfig(key), k = c.kind;
+  cfgKey = key; cfgBase = c;
+  const compact = (k === 'blackhole' || k === 'quasar');
+  const defUnit = (k === 'planet' || k === 'moon') ? 'Me' : 'Msun';
+  let h = '<div class="cfg-grid">';
+  h += '<div class="cfg-sec">THÔNG SỐ CƠ BẢN</div>';
+  h += cfgInput('name', 'Tên thiên thể', c.name, '', true);
+  h += `<label class="cfg-field">Khối lượng<div class="cfg-row"><input type="text" id="cf-mass" style="flex:1" value="${fnum(c.solarMass / MASS_UNITS[defUnit][1])}"><select id="cf-munit" data-prev="${defUnit}">${Object.entries(MASS_UNITS).map(([u, v]) => `<option value="${u}" ${u === defUnit ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></div></label>`;
+  if (k === 'galaxy') h += cfgInput('size', 'Bán kính (nghìn năm ánh sáng)', fnum(c.radiusKm / KM_PER_LY / 1000));
+  else if (k !== 'wormhole') h += `<label class="cfg-field">Bán kính (km)<div class="cfg-row"><input type="text" id="cf-radius" style="flex:1" disabled><label class="cfg-check" style="display:flex;gap:4px;align-items:center;white-space:nowrap"><input type="checkbox" id="cf-rauto" checked ${compact ? 'disabled' : ''}>Tự động</label></div></label>`;
+  h += '<div class="cfg-sec">ĐẶC TÍNH VẬT LÝ & HIỂN THỊ</div>';
+  if (k === 'planet') {
+    h += cfgSelect('tex', 'Kiểu bề mặt', [['rocky', 'Đất đá có hố va chạm'], ['gas', 'Khí khổng lồ (dải mây, bão)'], ['earth', 'Giống Trái Đất (đại dương, mây)']], c.texStyle || 'rocky');
+    h += cfgInput('gh', 'Hiệu ứng nhà kính (+K)', c.greenhouseK || 0);
+    h += cfgColor('color', 'Màu chính', c.color) + cfgColor('sec', 'Màu phụ', c.secColor || '#64748b');
+    h += cfgCheck('rings', 'Có hệ vành đai', c.hasRings);
+  } else if (k === 'moon') {
+    h += cfgColor('color', 'Màu chính', c.color) + cfgColor('sec', 'Màu phụ', c.secColor || '#64748b');
+  } else if (k === 'star') {
+    h += cfgInput('temp', 'Nhiệt độ bề mặt (K)', c.baseTempK || '', 'tự động theo khối lượng');
+    h += cfgInput('lum', 'Độ sáng (L☉)', c.luminosity !== undefined ? c.luminosity : '', 'tự động ≈ M^3.5');
+    h += cfgInput('age', 'Tuổi (năm)', c.ageYears !== undefined ? c.ageYears : '', 'tự động');
+    h += cfgColor('color', 'Màu sao', c.color);
+    h += cfgCheck('rg', 'Giai đoạn Sao Khổng Lồ Đỏ (phình to, màu đỏ)', c.isRedGiant);
+  } else if (k === 'whitedwarf' || k === 'neutron' || k === 'magnetar') {
+    h += cfgInput('temp', 'Nhiệt độ bề mặt (K)', c.baseTempK || '');
+    h += cfgColor('color', 'Màu', c.color);
+  } else if (k === 'wormhole') {
+    h += cfgCheck('rep', 'Phản hấp dẫn (đẩy vật chất ra)', true);
+  } else if (k === 'galaxy') {
+    h += cfgInput('arms', 'Số nhánh xoắn (2–8)', c.arms || 4);
+    h += cfgSelect('shape', 'Hình dạng', [['spiral', 'Xoắn ốc'], ['elliptical', 'Elip']], c.galaxyShape || 'spiral');
+    h += cfgInput('tilt', 'Độ nghiêng (°)', Math.round((c.tiltX !== undefined ? c.tiltX : 0.38) * 180 / Math.PI));
+    h += cfgColor('color', 'Màu lõi', c.color) + cfgColor('arm', 'Màu nhánh xoắn', c.armColor || '#38bdf8');
+  }
+  h += '<div class="cfg-sec">CHUYỂN ĐỘNG KHI ĐẶT</div>';
+  h += cfgCheck('pin', 'Ghim cố định (không bị lực hấp dẫn kéo đi)', c.isPinned);
+  h += cfgSelect('place', 'Cách đặt', [['auto', 'Tự động (theo tùy chọn "Tự vào quỹ đạo")'], ['circ', 'Quỹ đạo tròn quanh vật nặng nhất'], ['free', 'Đứng yên (rơi tự do theo hấp dẫn)'], ['custom', 'Vận tốc tùy chỉnh']], 'auto', true);
+  h += `<div id="cf-customv" class="cfg-field full" style="display:none"><div class="cfg-row">${cfgInput('spd', 'Tốc độ (km/s)', 30)}${cfgInput('ang', 'Hướng (° trong mặt phẳng quỹ đạo)', 90)}</div></div>`;
+  h += '</div>';
+  document.getElementById('cfg-title').textContent = 'Cấu hình: ' + c.name;
+  document.getElementById('cfg-body').innerHTML = h;
+  document.getElementById('cfg-overlay').classList.add('open');
+  refreshCfgStats();
+}
+function closeCfg() { document.getElementById('cfg-overlay').classList.remove('open'); }
+
+function collectCfg() {
+  const c = Object.assign({}, cfgBase), g = cfgEl;
+  const n = (id) => { const el = g(id); if (!el) return undefined; const v = parseFloat(String(el.value).replace(',', '.')); return isFinite(v) ? v : undefined; };
+  c.name = g('name').value.trim() || cfgBase.name;
+  const mass = n('mass'); if (!(mass > 0)) return null;
+  c.solarMass = mass * MASS_UNITS[g('munit').value][1];
+  // đổi khối lượng mà giữ nguyên tuổi mặc định -> để tuổi tự tính theo khối lượng mới
+  const massChanged = Math.abs(c.solarMass / cfgBase.solarMass - 1) > 0.01;
+  if (c.kind === 'galaxy') {
+    c.radiusKm = Math.max(1, n('size') || 55) * 1000 * KM_PER_LY;
+    c.arms = Math.max(2, Math.min(8, Math.round(n('arms') || 4)));
+    c.galaxyShape = g('shape').value; c.tiltX = (n('tilt') || 0) * Math.PI / 180;
+    c.color = g('color').value; c.armColor = g('arm').value;
+  } else {
+    if (g('rauto') && !g('rauto').checked && n('radius') > 0) c.radiusKm = n('radius'); else delete c.radiusKm;
+    if (g('temp')) { const t = n('temp'); if (t > 0) c.baseTempK = t; else if (c.kind === 'star') delete c.baseTempK; }
+    if (g('lum')) { const L = n('lum'); if (L !== undefined) c.luminosity = L; else delete c.luminosity; }
+    if (g('age')) { const a = n('age'); if (a !== undefined && !(massChanged && a === cfgBase.ageYears)) c.ageYears = a; else delete c.ageYears; }
+    if (g('rg')) {
+      c.isRedGiant = g('rg').checked;
+      if (c.isRedGiant) { const f = cfgBase.giantExpansion > 1 ? cfgBase.giantExpansion : 28; c.giantFactor = f; c.giantExpansion = f; if (!(n('temp') > 0)) c.baseTempK = 3150; }
+      else { delete c.giantFactor; c.giantExpansion = 1; }
+    }
+    if (g('tex')) { c.texStyle = g('tex').value; c.greenhouseK = n('gh') || 0; c.hasRings = g('rings').checked; }
+    if (g('color')) c.color = g('color').value;
+    if (g('sec')) c.secColor = g('sec').value;
+    if (g('rep')) c.isRepulsor = g('rep').checked;
+  }
+  c.isPinned = g('pin').checked;
+  c.__place = g('place').value; c.__speed = n('spd') || 0; c.__ang = n('ang') || 0;
+  return c;
+}
+
+function cfgStatsHTML(c) {
+  const M = c.solarMass, Mkg = M * 1.98847e30, Gc = 6.674e-11, rows = [];
+  const row = (k, v) => rows.push(`<div><b>${k}:</b> ${v}</div>`);
+  row('Khối lượng', `${fnum(M)} M☉ · ${fnum(M * EARTH_PER_SUN)} M⊕`);
+  if (c.kind === 'galaxy') {
+    row('Bán kính', `${fnum(c.radiusKm / KM_PER_LY / 1000)} nghìn năm ánh sáng`);
+    row('Số sao ước tính', `~${fnum(M / 0.7)} ngôi sao`);
+    row('Số nhánh', c.galaxyShape === 'elliptical' ? 'Elip (không nhánh)' : c.arms);
+    return rows.join('');
+  }
+  const R = c.radiusKm !== undefined ? c.radiusKm : computePhysicalRadiusFromMass(c.kind, M, c.isRedGiant, c.giantFactor || 1);
+  if (cfgEl('rauto') && cfgEl('rauto').checked) cfgEl('radius').value = fnum(R);
+  if (cfgEl('radius')) cfgEl('radius').disabled = cfgEl('rauto').checked;
+  row('Bán kính', `${fnum(R)} km · ${fnum(R / 6371)} R⊕ · ${fnum(R / KM_PER_RSUN)} R☉`);
+  row('Mật độ trung bình', `${fnum(calcDensityGcm3(M, R))} g/cm³`);
+  const g = Gc * Mkg / Math.pow(R * 1000, 2);
+  row('Gia tốc bề mặt', `${fnum(g)} m/s² (${fnum(g / 9.80665)} g)`);
+  const ve = Math.sqrt(2 * Gc * Mkg / (R * 1000)) / 1000;
+  row('Vận tốc thoát', ve >= 299792 ? '≥ c (ánh sáng)' : `${fnum(ve)} km/s`);
+  const rs = calcSchwarzschildKm(M);
+  if (R / rs < 5000) row('Bán kính Schwarzschild', `${fnum(rs)} km (R/Rs = ${fnum(R / rs)})`);
+  if (c.kind === 'blackhole' || c.kind === 'quasar') {
+    row('Quỹ đạo photon', `${fnum(rs * 1.5)} km`); row('ISCO (quỹ đạo ổn định gần nhất)', `${fnum(rs * 3)} km`);
+    row('Nhiệt độ Hawking', `${(6.17e-8 / M).toExponential(2)} K`);
+  }
+  if (c.kind === 'star') {
+    row('Độ sáng', `${fnum(c.luminosity !== undefined ? c.luminosity : Math.pow(M, 3.5))} L☉`);
+    row('Nhiệt độ bề mặt', `${fnum(c.baseTempK || 5778 * Math.sqrt(M))} K`);
+    row('Thọ dãy chính', `${fnum(Math.max(3e6, 1e10 * Math.pow(Math.max(0.15, M), -2.5)))} năm`);
+    row('Kết cục', M < 8 ? 'Sao lùn trắng + tinh vân hành tinh' : (M < 20 ? 'Siêu tân tinh → sao neutron' : 'Siêu tân tinh → hố đen'));
+    if (M < 0.08) rows.push('<div class="warn">⚠ Dưới 0,08 M☉: không đủ để đốt Hydro (sao lùn nâu).</div>');
+  }
+  if (c.kind === 'planet') {
+    const me = M * EARTH_PER_SUN;
+    row('Phân loại', me < 0.1 ? 'Hành tinh nhỏ' : me < 2 ? 'Đất đá (kiểu Trái Đất)' : me < 10 ? 'Siêu Trái Đất' : me < 50 ? 'Băng khổng lồ' : 'Khí khổng lồ');
+    if (me > 4100) rows.push('<div class="warn">⚠ Trên 13 M♃: đây là sao lùn nâu, không phải hành tinh.</div>');
+  }
+  if (c.kind === 'whitedwarf' && M > 1.44) rows.push('<div class="warn">⚠ Vượt giới hạn Chandrasekhar (1,44 M☉).</div>');
+  return rows.join('');
+}
+function refreshCfgStats() {
+  const c = collectCfg(), box = document.getElementById('cfg-stats');
+  box.innerHTML = c ? cfgStatsHTML(c) : '<div class="warn">Khối lượng phải là số dương.</div>';
+  const cv = document.getElementById('cf-customv'); if (cv) cv.style.display = cfgEl('place').value === 'custom' ? 'block' : 'none';
+}
+document.getElementById('cfg-body').addEventListener('input', refreshCfgStats);
+document.getElementById('cfg-body').addEventListener('change', (e) => {
+  if (e.target.id === 'cf-munit') {
+    const m = parseFloat(String(cfgEl('mass').value).replace(',', '.')), prev = e.target.dataset.prev;
+    if (m > 0) cfgEl('mass').value = fnum(m * MASS_UNITS[prev][1] / MASS_UNITS[e.target.value][1]);
+    e.target.dataset.prev = e.target.value;
+  }
+  refreshCfgStats();
+});
+document.getElementById('cfg-ok').addEventListener('click', () => {
+  const c = collectCfg();
+  if (!c) { showToast('⚠ Khối lượng không hợp lệ'); return; }
+  c.__preset = cfgKey; pendingCfg = c; activePreset = cfgKey;
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.toggle('active', b.dataset.preset === cfgKey));
+  closeCfg(); setInteractionMode('place');
+  showToast(`Đã cấu hình "${c.name}" — click lên không gian để đặt!`);
+});
+document.getElementById('cfg-cancel').addEventListener('click', closeCfg);
+document.getElementById('cfg-reset').addEventListener('click', () => openCfg(cfgKey));
+document.getElementById('cfg-overlay').addEventListener('pointerdown', (e) => { if (e.target.id === 'cfg-overlay') closeCfg(); });
+window.addEventListener('keydown', (e) => {
+  if (!document.getElementById('cfg-overlay').classList.contains('open')) return;
+  if (e.key === 'Escape') closeCfg();
+  else if (e.key === 'Enter' && e.target.tagName !== 'SELECT') document.getElementById('cfg-ok').click();
+});
+function activeConfig() { return (pendingCfg && pendingCfg.__preset === activePreset) ? Object.assign({}, pendingCfg) : getPresetConfig(activePreset); }
+function updateChip() {
+  const on = pendingCfg && pendingCfg.__preset === activePreset && (interactionMode === 'place' || interactionMode === 'launch');
+  document.getElementById('place-chip').classList.toggle('show', !!on);
+  if (on) document.getElementById('place-chip-text').textContent = `Đang đặt: ${pendingCfg.name} (${fnum(pendingCfg.solarMass)} M☉)`;
+}
+document.getElementById('chip-edit').addEventListener('click', () => openCfg(activePreset));
+document.getElementById('chip-cancel').addEventListener('click', () => { pendingCfg = null; setInteractionMode('select'); });
+
 document.querySelectorAll('.preset-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    activePreset = btn.dataset.preset;
-    setInteractionMode('place');
-    showToast(`Đã chọn ${btn.textContent.trim()} — Click để đặt!`);
-  });
+  btn.addEventListener('click', () => openCfg(btn.dataset.preset));
 });
 
 document.getElementById('scenario-select').addEventListener('change', (e) => { loadScenario(e.target.value); showToast('Đã chuyển cảnh vũ trụ'); });
@@ -2750,7 +3433,7 @@ document.getElementById('btn-follow').addEventListener('click', (e) => {
 document.getElementById('btn-reorbit').addEventListener('click', () => {
   if (!selectedBody || bodies.length < 2) return;
   let attractor = null;
-  for (const b of bodies) if (b !== selectedBody && (!attractor || b.solarMass > attractor.solarMass)) attractor = b;
+  for (const b of bodies) if (b !== selectedBody && (b.kind === 'galaxy') === (selectedBody.kind === 'galaxy') && (!attractor || b.solarMass > attractor.solarMass)) attractor = b;
   if (attractor) {
     selectedBody.isPinned = false; document.getElementById('btn-pin').classList.remove('active');
     selectedBody.vel.copy(computeCircularOrbitVelocity(selectedBody.pos, attractor));
