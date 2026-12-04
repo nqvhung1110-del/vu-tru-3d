@@ -3,15 +3,16 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Universe Sandbox 3D - Mô Phỏng Vũ Trụ & Vật Lý Thực Tế</title>
+<title>Universe Sandbox 3D - Siêu Tân Tinh, Hố Đen & Quái Vật Vũ Trụ</title>
 <style>
   :root {
     --bg-dark: #03050a;
-    --panel-bg: rgba(10, 15, 27, 0.88);
+    --panel-bg: rgba(10, 15, 27, 0.89);
     --panel-border: rgba(56, 189, 248, 0.28);
     --accent: #38bdf8;
     --warn: #f59e0b;
     --danger: #f43f5e;
+    --purple: #c084fc;
     --text-main: #f1f5f9;
     --text-dim: #94a3b8;
     --hud-offset: 64px;
@@ -33,8 +34,8 @@
   .body-label {
     position: absolute;
     transform: translate(-50%, -145%);
-    background: rgba(4, 7, 15, 0.78);
-    border: 1px solid rgba(148, 163, 184, 0.32);
+    background: rgba(4, 7, 15, 0.8);
+    border: 1px solid rgba(148, 163, 184, 0.35);
     color: #e2e8f0;
     font-size: 11px;
     padding: 2px 8px;
@@ -42,12 +43,18 @@
     white-space: nowrap;
     pointer-events: auto;
     cursor: pointer;
-    transition: border-color 0.15s, background 0.15s, opacity 0.15s;
+    transition: border-color 0.15s, background 0.15s;
     backdrop-filter: blur(4px);
+  }
+  .body-label.moon-label {
+    font-size: 10px;
+    padding: 1px 6px;
+    border-color: rgba(148, 163, 184, 0.22);
+    color: #cbd5e1;
   }
   .body-label:hover, .body-label.selected {
     border-color: var(--accent);
-    background: rgba(14, 116, 144, 0.72);
+    background: rgba(14, 116, 144, 0.78);
     color: #fff;
     z-index: 10 !important;
   }
@@ -69,7 +76,7 @@
     border-radius: 12px;
     padding: 7px 12px;
     backdrop-filter: blur(12px);
-    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.7);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.75);
   }
 
   .brand { display: flex; align-items: center; gap: 8px; }
@@ -91,7 +98,7 @@
     font-size: 12px;
     outline: none;
   }
-  .hud-select { cursor: pointer; max-width: 275px; }
+  .hud-select { cursor: pointer; max-width: 280px; }
   .hud-select:focus, .num-input:focus { border-color: var(--accent); }
   .num-input { width: 100%; font-family: 'Consolas', monospace; user-select: text; }
 
@@ -131,15 +138,27 @@
     color: #7dd3fc;
     font-weight: 600;
   }
-  .btn-danger { border-color: rgba(244, 63, 94, 0.45); color: #fda4af; }
-  .btn-danger:hover { background: rgba(244, 63, 94, 0.25); border-color: var(--danger); }
+  .btn-warn {
+    background: rgba(245, 158, 11, 0.18);
+    border-color: rgba(245, 158, 11, 0.55);
+    color: #fcd34d;
+    font-weight: 600;
+  }
+  .btn-warn:hover { background: rgba(245, 158, 11, 0.32); }
+  .btn-danger {
+    background: rgba(244, 63, 94, 0.16);
+    border-color: rgba(244, 63, 94, 0.5);
+    color: #fda4af;
+    font-weight: 600;
+  }
+  .btn-danger:hover { background: rgba(244, 63, 94, 0.32); border-color: var(--danger); }
 
   /* Left Panel */
   #left-panel {
     position: fixed;
     top: var(--hud-offset);
     left: 10px;
-    width: 278px;
+    width: 282px;
     max-height: calc(100vh - var(--hud-offset) - 12px);
     overflow-y: auto;
     z-index: 10;
@@ -150,7 +169,7 @@
     backdrop-filter: blur(12px);
     display: flex;
     flex-direction: column;
-    gap: 11px;
+    gap: 10px;
   }
 
   .section-title {
@@ -159,7 +178,7 @@
     text-transform: uppercase;
     letter-spacing: 0.7px;
     color: var(--accent);
-    margin-bottom: 6px;
+    margin-bottom: 5px;
   }
 
   .mode-switch {
@@ -169,23 +188,31 @@
   }
   .mode-switch .btn { padding: 6px 2px; font-size: 10.5px; text-align: center; }
 
-  .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .preset-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
   .preset-btn {
     background: rgba(15, 23, 42, 0.92);
     border: 1px solid rgba(148, 163, 184, 0.2);
-    border-radius: 8px;
-    padding: 6px 7px;
+    border-radius: 7px;
+    padding: 5px 6px;
     color: var(--text-main);
-    font-size: 11px;
+    font-size: 10.8px;
     text-align: left;
     cursor: pointer;
     transition: 0.15s;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .preset-btn:hover { border-color: var(--accent); }
   .preset-btn.active {
     background: rgba(56, 189, 248, 0.22);
     border-color: var(--accent);
     box-shadow: 0 0 10px rgba(56, 189, 248, 0.2);
+  }
+  .preset-btn.monster { border-color: rgba(192, 132, 252, 0.35); }
+  .preset-btn.monster.active {
+    background: rgba(192, 132, 252, 0.22);
+    border-color: var(--purple);
   }
 
   .control-row { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; }
@@ -199,7 +226,7 @@
     position: fixed;
     top: var(--hud-offset);
     right: 10px;
-    width: 332px;
+    width: 336px;
     max-height: calc(100vh - var(--hud-offset) - 12px);
     overflow-y: auto;
     z-index: 10;
@@ -210,7 +237,7 @@
     backdrop-filter: blur(12px);
     transition: transform 0.22s ease, opacity 0.22s ease;
   }
-  #right-panel.hidden { transform: translateX(360px); opacity: 0; pointer-events: none; }
+  #right-panel.hidden { transform: translateX(365px); opacity: 0; pointer-events: none; }
 
   .inspector-header {
     display: flex;
@@ -218,7 +245,7 @@
     align-items: flex-start;
     border-bottom: 1px solid rgba(148, 163, 184, 0.2);
     padding-bottom: 8px;
-    margin-bottom: 10px;
+    margin-bottom: 9px;
   }
   .inspector-title { font-size: 15px; font-weight: 700; color: #fff; }
   .inspector-type {
@@ -231,7 +258,7 @@
     margin-top: 4px;
   }
 
-  .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+  .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 9px; }
   .stat-card {
     background: rgba(15, 23, 42, 0.85);
     border: 1px solid rgba(148, 163, 184, 0.15);
@@ -244,28 +271,27 @@
   .desc-box {
     background: rgba(15, 23, 42, 0.72);
     border-left: 3px solid var(--accent);
-    padding: 8px 10px;
+    padding: 7px 10px;
     border-radius: 6px;
     font-size: 11.5px;
     line-height: 1.45;
     color: #cbd5e1;
-    margin-bottom: 10px;
+    margin-bottom: 9px;
   }
 
   .real-edit-box {
     background: rgba(15, 23, 42, 0.65);
     border: 1px solid rgba(56, 189, 248, 0.22);
     border-radius: 8px;
-    padding: 9px;
+    padding: 8px;
     margin-bottom: 8px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 7px;
   }
   .input-group { display: grid; grid-template-columns: 1fr 84px; gap: 5px; align-items: center; }
-
   .bh-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 4px; }
-  .action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+  .action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 6px; }
 
   #toast {
     position: fixed;
@@ -282,6 +308,7 @@
     pointer-events: none;
     opacity: 0;
     transition: opacity 0.25s;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.6);
   }
   #toast.show { opacity: 1; }
 
@@ -300,10 +327,10 @@
   <div class="brand">
     <h1>🌌 UNIVERSE SANDBOX 3D</h1>
     <select id="scenario-select" class="hud-select" title="Chọn cảnh vũ trụ">
-      <option value="solar">☀️ Hệ Mặt Trời Thực Tế (Solar System)</option>
-      <option value="blackhole">🕳️ Hố Đen Siêu Khối Lượng Sagittarius A*</option>
-      <option value="ton618">🔥 Quái Vật Hố Đen TON 618 (66 Tỷ M☉)</option>
-      <option value="pulsar">⚡ Hệ Sao Neutron Đôi (Pulsar)</option>
+      <option value="solar">☀️ Hệ Mặt Trời & Các Mặt Trăng</option>
+      <option value="monsters">👾 Quái Vật Không Gian (Quasar, Magnetar, Lỗ Giun)</option>
+      <option value="blackhole">🕳️ Hố Đen Tâm Ngân Hà Sagittarius A*</option>
+      <option value="ton618">🔥 Siêu Hố Đen TON 618 (66 Tỷ M☉)</option>
       <option value="galaxies">🌀 Va Chạm Thiên Hà (Milky Way vs M31)</option>
       <option value="observable">🔭 Toàn Cảnh Vũ Trụ (93 Tỷ Năm Ánh Sáng)</option>
     </select>
@@ -319,7 +346,7 @@
       <span class="telemetry-val">13.787 Tỷ Năm</span>
     </div>
     <div class="telemetry-item">
-      <span class="telemetry-label">Nhiệt Độ Nền (CMB)</span>
+      <span class="telemetry-label">Nền Vi Sóng (CMB)</span>
       <span class="telemetry-val">2.725 K (-270.42°C)</span>
     </div>
   </div>
@@ -338,61 +365,73 @@
 <!-- LEFT CONTROL PANEL -->
 <div id="left-panel">
   <div>
-    <div class="section-title">Chế Độ Tương Tác Chuột</div>
+    <div class="section-title">Chế Độ Chuột</div>
     <div class="mode-switch">
-      <button class="btn active" id="mode-select" title="Click chọn & Double-click bay tới gần">👆 Xem</button>
-      <button class="btn" id="mode-drag" title="Kéo thả di chuyển hành tinh/hố đen">✋ Kéo</button>
-      <button class="btn" id="mode-place" title="Click đặt thiên thể đứng yên tại chỗ">📍 Đặt</button>
-      <button class="btn" id="mode-launch" title="Kéo thả để bắn thiên thể theo hướng">🏹 Phóng</button>
+      <button class="btn active" id="mode-select">👆 Xem</button>
+      <button class="btn" id="mode-drag">✋ Kéo</button>
+      <button class="btn" id="mode-place">📍 Đặt</button>
+      <button class="btn" id="mode-launch">🏹 Phóng</button>
     </div>
-    <div id="mode-hint" style="font-size:11px; color:#94a3b8; margin-top:6px; line-height:1.4;">
-      <b>Click</b> để xem thông số • <b>Nhấn đúp (Double-click)</b> vào hành tinh, hố đen hoặc thiên hà để bay tới cận cảnh!
+    <div id="mode-hint" style="font-size:11px; color:#94a3b8; margin-top:5px; line-height:1.38;">
+      <b>Click</b> xem thông số • <b>Nhấn đúp</b> vào hành tinh, mặt trăng hoặc hố đen để bay tới cận cảnh!
     </div>
   </div>
 
   <div>
-    <div class="section-title">Mẫu Thiên Thể Để Tạo Mới</div>
+    <div class="section-title">Hành Tinh, Mặt Trăng & Sao</div>
     <div class="preset-grid">
+      <button class="preset-btn" data-preset="moon">🌙 Mặt Trăng / Vệ tinh</button>
       <button class="preset-btn active" data-preset="rocky">🌍 Hành tinh đá</button>
       <button class="preset-btn" data-preset="gas">🪐 Khí khổng lồ</button>
       <button class="preset-btn" data-preset="sun">☀️ Sao lùn vàng</button>
-      <button class="preset-btn" data-preset="bluegiant">🔵 Sao siêu lớn</button>
+      <button class="preset-btn" data-preset="bluegiant">🔵 Sao siêu lớn xanh</button>
       <button class="preset-btn" data-preset="neutron">⚡ Sao Neutron</button>
-      <button class="preset-btn" data-preset="blackhole">🕳️ Hố Đen (10 M☉)</button>
-      <button class="preset-btn" data-preset="superbh">🌌 Hố Đen (4.3M M☉)</button>
-      <button class="preset-btn" data-preset="galaxy">🌀 Thiên Hà Xoắn</button>
-    </div>
-
-    <div style="display:flex; flex-direction:column; gap:5px; margin-top:8px;">
-      <label class="checkbox-row">
-        <input type="checkbox" id="chk-spawn-orbit">
-        <span>Tự quay quanh tâm khi Đặt mới (Tắt = Đứng yên)</span>
-      </label>
     </div>
   </div>
 
   <div>
-    <div class="section-title">Vật Lý & Hiển Thị</div>
+    <div class="section-title" style="color:#c084fc;">👾 Quái Vật Không Gian</div>
+    <div class="preset-grid">
+      <button class="preset-btn monster" data-preset="blackhole">🕳️ Hố Đen (10 M☉)</button>
+      <button class="preset-btn monster" data-preset="quasar">🌠 Quasar Tia Plasma</button>
+      <button class="preset-btn monster" data-preset="magnetar">🧲 Sao Từ Magnetar</button>
+      <button class="preset-btn monster" data-preset="hypergiant">🔴 Siêu Sao Đỏ 2-18</button>
+      <button class="preset-btn monster" data-preset="wormhole">🌀 Lỗ Giun Phản Hấp Dẫn</button>
+      <button class="preset-btn monster" data-preset="galaxy">🌌 Thiên Hà Xoắn Ốc</button>
+    </div>
+
+    <label class="checkbox-row" style="margin-top:7px;">
+      <input type="checkbox" id="chk-spawn-orbit" checked>
+      <span>Tự bay quỹ đạo quanh vật thể gần nhất</span>
+    </label>
+  </div>
+
+  <div>
+    <div class="section-title">Vật Lý & Hủy Diệt</div>
     <div class="control-row">
       <label><span>Hằng số hấp dẫn (G):</span> <span id="grav-val">1.00x</span></label>
       <input type="range" id="grav-slider" min="0" max="3" step="0.05" value="1">
     </div>
-    <div style="display:flex; flex-direction:column; gap:5px; margin-top:7px;">
+    <div style="display:flex; flex-direction:column; gap:5px; margin-top:6px;">
+      <label class="checkbox-row">
+        <input type="checkbox" id="chk-roche" checked>
+        <span>Xé toạc thủy triều (Giới hạn Roche)</span>
+      </label>
+      <label class="checkbox-row">
+        <input type="checkbox" id="chk-thermal" checked>
+        <span>Bốc hơi hành tinh khi quá nóng (&gt;3200K)</span>
+      </label>
       <label class="checkbox-row">
         <input type="checkbox" id="chk-trails" checked>
-        <span>Vệt quỹ đạo chuyển động (Trails)</span>
+        <span>Vệt quỹ đạo chuyển động</span>
       </label>
       <label class="checkbox-row">
         <input type="checkbox" id="chk-orbits" checked>
-        <span>Vòng quỹ đạo hành tinh chuẩn</span>
+        <span>Vòng quỹ đạo hành tinh</span>
       </label>
       <label class="checkbox-row">
         <input type="checkbox" id="chk-labels" checked>
-        <span>Tên thiên thể (Tự chống chồng chữ)</span>
-      </label>
-      <label class="checkbox-row">
-        <input type="checkbox" id="chk-collisions" checked>
-        <span>Xé toạc thủy triều & hợp nhất hố đen</span>
+        <span>Tên thiên thể & mặt trăng</span>
       </label>
     </div>
   </div>
@@ -402,8 +441,8 @@
 <div id="right-panel" class="hidden">
   <div class="inspector-header">
     <div>
-      <div class="inspector-title" id="insp-name">Hố Đen</div>
-      <div class="inspector-type" id="insp-type">Hố đen</div>
+      <div class="inspector-title" id="insp-name">Thiên thể</div>
+      <div class="inspector-type" id="insp-type">Loại</div>
     </div>
     <button class="btn" id="btn-close-insp" style="padding:3px 8px;">✕</button>
   </div>
@@ -415,19 +454,19 @@
     </div>
     <div class="stat-card">
       <div class="k">Khối Lượng Thực</div>
-      <div class="v" id="insp-mass">10.0 M☉</div>
+      <div class="v" id="insp-mass">1.00 M⊕</div>
     </div>
     <div class="stat-card">
-      <div class="k" id="insp-rad-label">Bán Kính Chân Trời</div>
-      <div class="v" id="insp-radius">29.53 km</div>
+      <div class="k" id="insp-rad-label">Bán Kính Thực</div>
+      <div class="v" id="insp-radius">6,371 km</div>
     </div>
     <div class="stat-card">
       <div class="k">Vận Tốc</div>
-      <div class="v" id="insp-vel">0.00 km/s</div>
+      <div class="v" id="insp-vel">29.78 km/s</div>
     </div>
     <div class="stat-card">
       <div class="k">Khoảng Cách Tâm</div>
-      <div class="v" id="insp-dist">0.00 AU</div>
+      <div class="v" id="insp-dist">1.00 AU</div>
     </div>
     <div class="stat-card">
       <div class="k" id="insp-extra-label">Lực Hấp Dẫn</div>
@@ -435,14 +474,13 @@
     </div>
   </div>
 
-  <div class="desc-box" id="insp-desc">Mô tả vật lý thiên thể.</div>
+  <div class="desc-box" id="insp-desc">Thông tin chi tiết.</div>
 
   <!-- CHỈNH THÔNG SỐ VẬT LÝ THỰC TẾ -->
   <div class="real-edit-box">
     <div class="section-title" style="margin-bottom:0;">Chỉnh Thông Số Vật Lý Thực Tế</div>
-
     <div class="control-row">
-      <label><span>Nhập Khối Lượng Thực:</span> <span id="mass-unit-hint" style="color:#38bdf8;">M☉ (Mặt Trời)</span></label>
+      <label><span>Khối Lượng Thực:</span> <span style="color:#38bdf8;">Tự cập nhật Rₛ</span></label>
       <div class="input-group">
         <input type="number" id="real-mass-input" class="num-input" step="any" min="0.0001">
         <select id="real-mass-unit" class="hud-select">
@@ -452,11 +490,11 @@
           <option value="billion_sun">Tỷ M☉</option>
         </select>
       </div>
-      <input type="range" id="real-mass-slider" min="-1" max="3" step="0.05" value="0" title="Kéo tăng/giảm khối lượng theo lũy thừa">
+      <input type="range" id="real-mass-slider" min="-1" max="3" step="0.05" value="0">
     </div>
 
     <div class="control-row">
-      <label><span id="rad-input-label">Bán Kính Thực (Tự khớp Rₛ):</span> <span id="rad-unit-hint" style="color:#fbbf24;">km</span></label>
+      <label><span id="rad-input-label">Bán Kính Thực:</span></label>
       <div class="input-group">
         <input type="number" id="real-rad-input" class="num-input" step="any" min="0.01">
         <select id="real-rad-unit" class="hud-select">
@@ -468,7 +506,6 @@
       </div>
     </div>
 
-    <!-- Preset Hố Đen có thật trong vũ trụ -->
     <div id="bh-real-presets" style="display:none;">
       <div style="font-size:10.5px; color:var(--text-dim); margin-bottom:4px;">Chuyển nhanh sang Hố Đen có thật:</div>
       <div class="bh-presets">
@@ -480,12 +517,21 @@
     </div>
   </div>
 
+  <!-- HÀNH ĐỘNG & KÍCH NỔ / XÉ TOẠC -->
   <div class="action-grid">
     <button class="btn btn-primary" id="btn-zoom-to">🔍 Bay Tới Cận Cảnh</button>
     <button class="btn" id="btn-pin">📌 Ghim Đứng Yên</button>
     <button class="btn" id="btn-follow">🎯 Khóa Camera</button>
     <button class="btn" id="btn-reorbit">🔄 Vào Quỹ Đạo</button>
-    <button class="btn btn-danger" id="btn-delete" style="grid-column: span 2;">💥 Xóa Thiên Thể Này</button>
+
+    <!-- Nút kích nổ Siêu tân tinh (hiện cho Sao) -->
+    <button class="btn btn-warn" id="btn-supernova" style="grid-column: span 2; display:none;">☢️ Kích Nổ Siêu Tân Tinh (Supernova)</button>
+
+    <!-- Nút xé toạc & nổ vỡ vụn (hiện cho Hành tinh & Mặt trăng) -->
+    <button class="btn btn-warn" id="btn-shatter" style="display:none;">💥 Cho Nổ Vỡ Vụn</button>
+    <button class="btn btn-warn" id="btn-tidal-rip" style="display:none;">🌀 Xé Toạc Thủy Triều</button>
+
+    <button class="btn btn-danger" id="btn-delete" style="grid-column: span 2;">🗑️ Xóa Khỏi Vũ Trụ</button>
   </div>
 </div>
 
@@ -507,8 +553,8 @@ const labelsLayer = document.getElementById('labels-layer');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x020409);
 
-const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 30000);
-camera.position.set(0, 145, 240);
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.05, 35000);
+camera.position.set(0, 145, 245);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -518,21 +564,21 @@ container.appendChild(renderer.domElement);
 const controls = new THREE.OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
-controls.maxDistance = 8000;
+controls.maxDistance = 9000;
 
-scene.add(new THREE.AmbientLight(0x334155, 0.95));
-const sunLight = new THREE.PointLight(0xffffff, 2.5, 4000, 0.35);
+scene.add(new THREE.AmbientLight(0x334155, 1.0));
+const sunLight = new THREE.PointLight(0xffffff, 2.5, 4500, 0.35);
 scene.add(sunLight);
 
 // Nền sao 3D đa sắc
 (function createStarfield() {
   const geo = new THREE.BufferGeometry();
-  const count = 7500;
+  const count = 8000;
   const pos = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
   const palette = [0xffffff, 0xbae6fd, 0xfef08a, 0xfed7aa, 0xd8b4fe];
   for (let i = 0; i < count; i++) {
-    const r = 3000 + Math.random() * 6000;
+    const r = 3200 + Math.random() * 6500;
     const theta = Math.random() * Math.PI * 2;
     const phi = Math.acos(2 * Math.random() - 1);
     pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
@@ -546,7 +592,7 @@ scene.add(sunLight);
   scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ size: 3.4, vertexColors: true, transparent: true, opacity: 0.88 })));
 })();
 
-// ==================== TEXTURE ĐỒ HỌA CHẤT LƯỢNG CAO ====================
+// ==================== TEXTURE PROCEDURAL ====================
 function createRadialGlowTexture(innerColor, midColor, outerColor = 'rgba(0,0,0,0)') {
   const canvas = document.createElement('canvas');
   canvas.width = 256; canvas.height = 256;
@@ -560,35 +606,30 @@ function createRadialGlowTexture(innerColor, midColor, outerColor = 'rgba(0,0,0,
   return new THREE.CanvasTexture(canvas);
 }
 
-// Đĩa bồi tụ plasma xoắn ốc + hiệu ứng Doppler (một bên trắng xanh rực, một bên cam đỏ)
-function createRealisticAccretionTexture() {
+function createRealisticAccretionTexture(isQuasar = false) {
   const canvas = document.createElement('canvas');
   canvas.width = 512; canvas.height = 512;
   const ctx = canvas.getContext('2d');
   const cx = 256, cy = 256;
-
   for (let r = 64; r < 252; r += 1.2) {
     const t = (r - 64) / (252 - 64);
     const segs = 36;
     for (let s = 0; s < segs; s++) {
       const a0 = (s / segs) * Math.PI * 2;
       const a1 = ((s + 1.05) / segs) * Math.PI * 2;
-      // Hiệu ứng Doppler tương đối tính: bên trái (cos < 0) lao về phía camera sáng trắng rực
       const doppler = 0.72 + 0.35 * Math.cos(a0 + 0.8);
       const turbulence = 0.75 + 0.25 * Math.sin(r * 0.28 + s * 1.7);
-      const alpha = Math.max(0, (1 - Math.pow(t, 1.35)) * 0.92 * turbulence);
-
+      const alpha = Math.max(0, (1 - Math.pow(t, 1.35)) * 0.94 * turbulence);
       ctx.beginPath();
       ctx.arc(cx, cy, r, a0, a1);
-      if (t < 0.18) {
-        ctx.strokeStyle = `rgba(255, 252, 245, ${Math.min(1, alpha * 1.25)})`;
+      if (t < 0.2) {
+        ctx.strokeStyle = `rgba(255, 253, 248, ${Math.min(1, alpha * 1.25)})`;
+      } else if (isQuasar) {
+        ctx.strokeStyle = t < 0.55 ? `rgba(125, 211, 252, ${alpha})` : `rgba(192, 132, 252, ${alpha * 0.85})`;
       } else if (t < 0.48) {
-        const g = Math.round(165 * doppler);
-        const b = Math.round(70 * doppler);
-        ctx.strokeStyle = `rgba(255, ${g}, ${b}, ${alpha})`;
+        ctx.strokeStyle = `rgba(255, ${Math.round(165 * doppler)}, ${Math.round(70 * doppler)}, ${alpha})`;
       } else {
-        const g = Math.round(65 * doppler);
-        ctx.strokeStyle = `rgba(225, ${g}, 24, ${alpha * 0.85})`;
+        ctx.strokeStyle = `rgba(225, ${Math.round(65 * doppler)}, 24, ${alpha * 0.85})`;
       }
       ctx.lineWidth = 1.8;
       ctx.stroke();
@@ -597,7 +638,6 @@ function createRealisticAccretionTexture() {
   return new THREE.CanvasTexture(canvas);
 }
 
-// Vòm thấu kính hấp dẫn bẻ cong ánh sáng cực Bắc - Nam của Hố Đen
 function createGravitationalLensTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 512; canvas.height = 512;
@@ -608,7 +648,6 @@ function createGravitationalLensTexture() {
     for (let s = 0; s < 48; s++) {
       const a0 = (s / 48) * Math.PI * 2;
       const a1 = ((s + 1.05) / 48) * Math.PI * 2;
-      // Sáng mạnh ở cực trên và cực dưới (sin^2)
       const poleBoost = Math.pow(Math.abs(Math.sin(a0)), 1.6);
       const alpha = (1 - t) * (0.25 + 0.75 * poleBoost) * 0.85;
       ctx.beginPath();
@@ -644,12 +683,23 @@ function createPlanetTexture(style, baseHex, secHex) {
     }
     ctx.fillStyle = 'rgba(255,255,255,0.48)';
     for (let i = 0; i < 28; i++) ctx.fillRect(Math.random() * 512, Math.random() * 256, 35 + Math.random() * 75, 4);
-  } else if (style === 'star') {
-    for (let i = 0; i < 500; i++) {
-      ctx.fillStyle = Math.random() > 0.45 ? '#ffffff' : secHex;
+  } else if (style === 'moon') {
+    // Miệng hố thiên thạch chi tiết cho Mặt Trăng & vệ tinh
+    for (let i = 0; i < 160; i++) {
+      const x = Math.random() * 512, y = Math.random() * 256, r = 2 + Math.random() * 15;
+      ctx.fillStyle = secHex;
       ctx.globalAlpha = 0.28;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  } else if (style === 'star') {
+    for (let i = 0; i < 550; i++) {
+      ctx.fillStyle = Math.random() > 0.45 ? '#ffffff' : secHex;
+      ctx.globalAlpha = 0.3;
       ctx.beginPath();
-      ctx.arc(Math.random() * 512, Math.random() * 256, 2 + Math.random() * 9, 0, Math.PI * 2);
+      ctx.arc(Math.random() * 512, Math.random() * 256, 2 + Math.random() * 10, 0, Math.PI * 2);
       ctx.fill();
     }
   } else {
@@ -680,17 +730,16 @@ function createSaturnRingTexture() {
 }
 
 // ==================== HẰNG SỐ & QUY ĐỔI VẬT LÝ THỰC TẾ ====================
-// 1 M_sun = 332,946 M_earth
-// Bán kính Schwarzschild: R_s (km) = 2.95325 * (M / M_sun)
 const EARTH_PER_SUN = 332946;
 const KM_PER_AU = 149597870.7;
 const KM_PER_RSUN = 696340;
 const KM_PER_LY = 9.4607e12;
 
-function massSolarToSim(solarMass) {
-  // Quy đổi khối lượng Mặt Trời thực sang hệ số lực hút trong mô phỏng
-  if (solarMass <= 0.1) return Math.max(0.1, solarMass * EARTH_PER_SUN);
-  return 10000 * Math.pow(solarMass, 0.38);
+function massSolarToSim(solarMass, kind) {
+  if (kind === 'moon') return Math.max(0.02, solarMass * EARTH_PER_SUN * 18);
+  if (kind === 'planet') return Math.max(0.5, solarMass * EARTH_PER_SUN * 18);
+  if (solarMass <= 0.1) return Math.max(0.5, solarMass * EARTH_PER_SUN * 18);
+  return 12000 * Math.pow(solarMass, 0.38);
 }
 
 function calcSchwarzschildKm(solarMass) {
@@ -698,22 +747,26 @@ function calcSchwarzschildKm(solarMass) {
 }
 
 function calcVisualRadiusFromReal(kind, solarMass, radiusKm) {
-  if (kind === 'blackhole') {
-    // Co giãn logarit trực quan từ hố đen 3 M_sun (R=5.5) tới TON 618 66 tỷ M_sun (R=38)
+  if (kind === 'blackhole' || kind === 'quasar') {
     const logM = Math.log10(Math.max(1, solarMass));
-    return Math.min(42, Math.max(5.0, 3.2 + logM * 2.8));
+    return Math.min(40, Math.max(5.0, 3.2 + logM * 2.7));
   }
-  if (kind === 'neutron') return 4.5;
+  if (kind === 'wormhole') return 7.5;
+  if (kind === 'neutron' || kind === 'magnetar') return 4.4;
   if (kind === 'galaxy') {
     const ly = radiusKm / KM_PER_LY;
     return Math.min(34, Math.max(11, 7 + Math.log10(Math.max(1000, ly)) * 3.2));
   }
   if (kind === 'star') {
     const rSun = radiusKm / KM_PER_RSUN;
-    return Math.min(28, Math.max(7, 11 * Math.pow(rSun, 0.35)));
+    return Math.min(28, Math.max(7, 11 * Math.pow(rSun, 0.32)));
+  }
+  if (kind === 'moon') {
+    const rMoon = radiusKm / 1737;
+    return Math.min(1.8, Math.max(0.65, 0.95 * Math.pow(rMoon, 0.4)));
   }
   const rEarth = radiusKm / 6371;
-  return Math.min(10, Math.max(1.5, 2.7 * Math.pow(rEarth, 0.45)));
+  return Math.min(9.5, Math.max(1.5, 2.7 * Math.pow(rEarth, 0.44)));
 }
 
 function formatPhysicalNumber(val) {
@@ -726,10 +779,7 @@ function formatPhysicalNumber(val) {
 }
 
 function formatMassDisplay(solarMass) {
-  if (solarMass < 0.01) {
-    const mEarth = solarMass * EARTH_PER_SUN;
-    return `${formatPhysicalNumber(mEarth)} M⊕`;
-  }
+  if (solarMass < 0.01) return `${formatPhysicalNumber(solarMass * EARTH_PER_SUN)} M⊕`;
   return `${formatPhysicalNumber(solarMass)} M☉`;
 }
 
@@ -741,6 +791,7 @@ function formatRadiusDisplay(radiusKm) {
 
 // ==================== TRẠNG THÁI MÔ PHỎNG ====================
 let bodies = [];
+let debrisList = []; // Mảnh vỡ hành tinh & tàn dư siêu tân tinh nhẹ hiệu năng cao
 let staticLines = [];
 let shockwaves = [];
 let selectedBody = null;
@@ -755,44 +806,28 @@ let gravityMult = 1.0;
 let simDate = new Date();
 let currentScenario = 'solar';
 
-// ==================== DỰNG ĐỒ HỌA 3D CHO TỪNG THIÊN THỂ ====================
+// ==================== DỰNG ĐỒ HỌA 3D CHO THIÊN THỂ & QUÁI VẬT VŨ TRỤ ====================
 function buildCelestialMesh(cfg) {
   const group = new THREE.Group();
   const r = cfg.radius;
 
-  if (cfg.kind === 'blackhole') {
-    // 1. Chân trời sự kiện (Event Horizon) đen tuyệt đối
-    const ehMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(r, 48, 48),
-      new THREE.MeshBasicMaterial({ color: 0x000000 })
-    );
-    group.add(ehMesh);
+  if (cfg.kind === 'blackhole' || cfg.kind === 'quasar') {
+    const isQuasar = cfg.kind === 'quasar';
+    group.add(new THREE.Mesh(new THREE.SphereGeometry(r, 48, 48), new THREE.MeshBasicMaterial({ color: 0x000000 })));
 
-    // 2. Vòm thấu kính hấp dẫn (Gravitational Lensing Arch luôn hướng camera)
     const lensMesh = new THREE.Mesh(
       new THREE.RingGeometry(r * 1.02, r * 2.3, 64),
       new THREE.MeshBasicMaterial({
-        map: createGravitationalLensTexture(),
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.95,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
+        map: createGravitationalLensTexture(), side: THREE.DoubleSide, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false
       })
     );
     group.add(lensMesh);
     group.userData.lensMesh = lensMesh;
 
-    // 3. Đĩa bồi tụ plasma xoay xoắn ốc có hiệu ứng Doppler
     const diskMesh = new THREE.Mesh(
-      new THREE.RingGeometry(r * 1.22, r * 5.2, 80),
+      new THREE.RingGeometry(r * 1.22, r * (isQuasar ? 6.2 : 5.2), 80),
       new THREE.MeshBasicMaterial({
-        map: createRealisticAccretionTexture(),
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.98,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
+        map: createRealisticAccretionTexture(isQuasar), side: THREE.DoubleSide, transparent: true, opacity: 0.98, blending: THREE.AdditiveBlending, depthWrite: false
       })
     );
     diskMesh.rotation.x = Math.PI * 0.44;
@@ -800,55 +835,78 @@ function buildCelestialMesh(cfg) {
     group.add(diskMesh);
     group.userData.diskMesh = diskMesh;
 
-    // 4. Hạt plasma xoáy quanh đĩa bồi tụ
-    const pCount = 450;
-    const pGeo = new THREE.BufferGeometry();
-    const pPos = new Float32Array(pCount * 3);
-    for (let i = 0; i < pCount; i++) {
-      const pr = r * (1.3 + Math.random() * 3.8);
-      const pa = Math.random() * Math.PI * 2;
-      pPos[i * 3] = Math.cos(pa) * pr;
-      pPos[i * 3 + 1] = (Math.random() - 0.5) * r * 0.16;
-      pPos[i * 3 + 2] = Math.sin(pa) * pr;
+    // Tia phản lực tương đối tính (Relativistic Jets) cho Quasar
+    if (isQuasar) {
+      const jetLen = r * 28;
+      const jetGeo = new THREE.ConeGeometry(r * 1.6, jetLen, 28, 1, true);
+      const jetMat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8, transparent: true, opacity: 0.55, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
+      });
+      const jN = new THREE.Mesh(jetGeo, jetMat); jN.position.y = jetLen / 2; jN.rotation.x = Math.PI;
+      const jS = new THREE.Mesh(jetGeo, jetMat); jS.position.y = -jetLen / 2;
+      group.add(jN, jS);
     }
-    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
-    const diskParticles = new THREE.Points(pGeo, new THREE.PointsMaterial({
-      color: 0xfed7aa, size: Math.max(0.45, r * 0.08), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending
-    }));
-    diskParticles.rotation.x = Math.PI * 0.44;
-    diskParticles.rotation.y = 0.22;
-    group.add(diskParticles);
-    group.userData.diskParticles = diskParticles;
 
-    // 5. Hào quang bẻ cong ánh sáng tổng thể
     const glowSprite = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: createRadialGlowTexture('rgba(255,245,225,0.65)', 'rgba(249,115,22,0.28)'),
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
+      map: createRadialGlowTexture(
+        isQuasar ? 'rgba(224,242,254,0.85)' : 'rgba(255,245,225,0.65)',
+        isQuasar ? 'rgba(168,85,247,0.35)' : 'rgba(249,115,22,0.28)'
+      ),
+      blending: THREE.AdditiveBlending, depthWrite: false
     }));
-    glowSprite.scale.set(r * 9, r * 9, 1);
+    glowSprite.scale.set(r * 9.5, r * 9.5, 1);
     group.add(glowSprite);
 
-  } else if (cfg.kind === 'neutron') {
-    const coreMesh = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 32), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
-    group.add(coreMesh);
+  } else if (cfg.kind === 'wormhole') {
+    // Lỗ Giun (Einstein-Rosen Bridge) - Tâm phát sáng xanh tím & vòng xoáy không-thời gian
+    group.add(new THREE.Mesh(
+      new THREE.SphereGeometry(r * 0.85, 36, 36),
+      new THREE.MeshBasicMaterial({ color: 0xe0f2fe })
+    ));
+    const throatRing = new THREE.Mesh(
+      new THREE.TorusGeometry(r * 1.15, r * 0.16, 20, 64),
+      new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending })
+    );
+    group.add(throatRing);
+    group.userData.throatRing = throatRing;
 
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: createRadialGlowTexture('rgba(255,255,255,1)', 'rgba(56,189,248,0.65)'),
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
+      map: createRadialGlowTexture('rgba(255,255,255,0.95)', 'rgba(139,92,246,0.55)'),
+      blending: THREE.AdditiveBlending, depthWrite: false
     }));
-    glow.scale.set(r * 6.5, r * 6.5, 1);
+    glow.scale.set(r * 7, r * 7, 1);
+    group.add(glow);
+
+  } else if (cfg.kind === 'neutron' || cfg.kind === 'magnetar') {
+    const isMag = cfg.kind === 'magnetar';
+    group.add(new THREE.Mesh(new THREE.SphereGeometry(r, 32, 32), new THREE.MeshBasicMaterial({ color: isMag ? 0xf5d0fe : 0xe0f2fe })));
+
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: createRadialGlowTexture('rgba(255,255,255,1)', isMag ? 'rgba(217,70,239,0.7)' : 'rgba(56,189,248,0.65)'),
+      blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    glow.scale.set(r * 7, r * 7, 1);
     group.add(glow);
 
     const pulsarRotor = new THREE.Group();
     pulsarRotor.rotation.z = 0.45;
-    const beamLen = r * 20;
-    const beamGeo = new THREE.ConeGeometry(r * 1.35, beamLen, 24, 1, true);
-    const beamMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.58, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+    const beamLen = r * 22;
+    const beamGeo = new THREE.ConeGeometry(r * 1.4, beamLen, 24, 1, true);
+    const beamMat = new THREE.MeshBasicMaterial({
+      color: isMag ? 0xe879f9 : 0x38bdf8, transparent: true, opacity: 0.6, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
+    });
     const bN = new THREE.Mesh(beamGeo, beamMat); bN.position.y = beamLen / 2; bN.rotation.x = Math.PI;
     const bS = new THREE.Mesh(beamGeo, beamMat); bS.position.y = -beamLen / 2;
     pulsarRotor.add(bN, bS);
+
+    if (isMag) {
+      // Vòng từ trường khổng lồ của Magnetar
+      const magLoop = new THREE.Mesh(
+        new THREE.TorusGeometry(r * 3.5, r * 0.08, 12, 48),
+        new THREE.MeshBasicMaterial({ color: 0xf0abfc, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending })
+      );
+      pulsarRotor.add(magLoop);
+    }
     group.add(pulsarRotor);
     group.userData.pulsarRotor = pulsarRotor;
 
@@ -857,25 +915,21 @@ function buildCelestialMesh(cfg) {
     group.add(new THREE.Mesh(new THREE.SphereGeometry(r, 36, 36), new THREE.MeshBasicMaterial({ map: tex, color: cfg.color })));
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({
       map: createRadialGlowTexture('rgba(255,255,255,0.95)', cfg.glowColor || 'rgba(251,191,36,0.45)'),
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
+      blending: THREE.AdditiveBlending, depthWrite: false
     }));
     glow.scale.set(r * 5.2, r * 5.2, 1);
     group.add(glow);
 
   } else if (cfg.kind === 'galaxy') {
-    // Lõi phình trung tâm thiên hà (Galactic Bulge)
     group.add(new THREE.Mesh(new THREE.SphereGeometry(r * 0.38, 28, 28), new THREE.MeshBasicMaterial({ color: cfg.color || 0xfef08a })));
     const bulgeGlow = new THREE.Sprite(new THREE.SpriteMaterial({
       map: createRadialGlowTexture('rgba(255,252,225,0.95)', cfg.glowColor || 'rgba(168,85,247,0.35)'),
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
+      blending: THREE.AdditiveBlending, depthWrite: false
     }));
     bulgeGlow.scale.set(r * 4.5, r * 4.5, 1);
     group.add(bulgeGlow);
 
-    // 4,500 ngôi sao & tinh vân tạo cấu trúc thiên hà 3D chi tiết
-    const pCount = 4500;
+    const pCount = 4200;
     const pGeo = new THREE.BufferGeometry();
     const pPos = new Float32Array(pCount * 3);
     const pCol = new Float32Array(pCount * 3);
@@ -883,32 +937,24 @@ function buildCelestialMesh(cfg) {
     const isElliptical = cfg.galaxyShape === 'elliptical';
     const cCore = new THREE.Color(cfg.color || 0xfef08a);
     const cArm = new THREE.Color(cfg.armColor || 0x38bdf8);
-    const cNebula = new THREE.Color(0xf472b6);
 
     for (let i = 0; i < pCount; i++) {
       const distRatio = Math.pow(Math.random(), isElliptical ? 1.8 : 1.35);
       const rad = r * 0.22 + distRatio * r * 3.8;
-      let angle, yOff;
-
       if (isElliptical) {
-        angle = Math.random() * Math.PI * 2;
+        const angle = Math.random() * Math.PI * 2;
         const phi = Math.acos(2 * Math.random() - 1);
         pPos[i * 3] = Math.sin(phi) * Math.cos(angle) * rad;
         pPos[i * 3 + 1] = Math.cos(phi) * rad * 0.65;
         pPos[i * 3 + 2] = Math.sin(phi) * Math.sin(angle) * rad;
       } else {
         const armAngle = ((i % arms) / arms) * Math.PI * 2;
-        const spin = distRatio * 4.2;
-        const scatter = (Math.random() - 0.5) * (0.35 + distRatio * 0.65);
-        angle = armAngle + spin + scatter;
-        yOff = (Math.random() - 0.5) * r * 0.25 * (1 - distRatio * 0.75);
+        const angle = armAngle + distRatio * 4.2 + (Math.random() - 0.5) * (0.35 + distRatio * 0.65);
         pPos[i * 3] = Math.cos(angle) * rad;
-        pPos[i * 3 + 1] = yOff;
+        pPos[i * 3 + 1] = (Math.random() - 0.5) * r * 0.25 * (1 - distRatio * 0.75);
         pPos[i * 3 + 2] = Math.sin(angle) * rad;
       }
-
       const mixC = cCore.clone().lerp(cArm, distRatio);
-      if (!isElliptical && Math.random() < 0.08 && distRatio > 0.25) mixC.lerp(cNebula, 0.7);
       pCol[i * 3] = mixC.r; pCol[i * 3 + 1] = mixC.g; pCol[i * 3 + 2] = mixC.b;
     }
     pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
@@ -921,7 +967,6 @@ function buildCelestialMesh(cfg) {
     group.add(spiralPoints);
     group.userData.spiralPoints = spiralPoints;
 
-    // Vành bụi tối đặc trưng cho thiên hà Sombrero (M104)
     if (cfg.hasDustLane) {
       const dustRing = new THREE.Mesh(
         new THREE.RingGeometry(r * 1.4, r * 3.1, 64),
@@ -932,8 +977,9 @@ function buildCelestialMesh(cfg) {
     }
 
   } else {
-    const tex = createPlanetTexture(cfg.texStyle || 'rocky', cfg.color, cfg.secColor || '#64748b');
-    group.add(new THREE.Mesh(new THREE.SphereGeometry(r, 32, 32), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75, metalness: 0.08 })));
+    // Hành tinh & Mặt trăng
+    const tex = createPlanetTexture(cfg.texStyle || (cfg.kind === 'moon' ? 'moon' : 'rocky'), cfg.color, cfg.secColor || '#64748b');
+    group.add(new THREE.Mesh(new THREE.SphereGeometry(r, 32, 32), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.78, metalness: 0.06 })));
     if (cfg.hasRings) {
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(r * 1.35, r * 2.35, 64),
@@ -944,9 +990,8 @@ function buildCelestialMesh(cfg) {
     }
   }
 
-  // Hitbox rộng để dễ click / kéo thả chính xác
   const hitSphere = new THREE.Mesh(
-    new THREE.SphereGeometry(Math.max(r * 1.7, 4.5), 12, 12),
+    new THREE.SphereGeometry(Math.max(r * 1.75, 2.4), 12, 12),
     new THREE.MeshBasicMaterial({ visible: false })
   );
   group.add(hitSphere);
@@ -954,10 +999,10 @@ function buildCelestialMesh(cfg) {
   return { group, hitMesh: hitSphere };
 }
 
-// ==================== THÊM & CẬP NHẬT THIÊN THỂ ====================
+// ==================== THÊM THIÊN THỂ ====================
 function addBody(cfg) {
   const solarMass = cfg.solarMass !== undefined ? cfg.solarMass : 1;
-  const radiusKm = cfg.kind === 'blackhole'
+  const radiusKm = (cfg.kind === 'blackhole' || cfg.kind === 'quasar')
     ? calcSchwarzschildKm(solarMass)
     : (cfg.radiusKm !== undefined ? cfg.radiusKm : 6371);
 
@@ -967,15 +1012,17 @@ function addBody(cfg) {
   const { group, hitMesh } = buildCelestialMesh(cfg);
   group.position.set(cfg.x || 0, cfg.y || 0, cfg.z || 0);
 
-  const maxTrail = 140;
+  const maxTrail = cfg.kind === 'moon' ? 60 : 140;
   const trailGeo = new THREE.BufferGeometry();
   trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(maxTrail * 3), 3));
-  const trailLine = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: cfg.trailColor || cfg.color || 0x38bdf8, transparent: true, opacity: 0.45 }));
+  const trailLine = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({
+    color: cfg.trailColor || cfg.color || 0x38bdf8, transparent: true, opacity: cfg.kind === 'moon' ? 0.32 : 0.45
+  }));
   trailLine.visible = document.getElementById('chk-trails').checked;
   scene.add(trailLine);
 
   const labelEl = document.createElement('div');
-  labelEl.className = 'body-label';
+  labelEl.className = 'body-label' + (cfg.kind === 'moon' ? ' moon-label' : '');
   labelEl.textContent = cfg.name;
   labelEl.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
@@ -995,7 +1042,7 @@ function addBody(cfg) {
     typeLabel: cfg.typeLabel || 'Thiên thể',
     kind: cfg.kind || 'planet',
     solarMass,
-    mass: massSolarToSim(solarMass),
+    mass: massSolarToSim(solarMass, cfg.kind),
     radiusKm,
     radius: visualR,
     baseRadius: visualR,
@@ -1015,7 +1062,9 @@ function addBody(cfg) {
     maxTrail,
     labelEl,
     isBeingDragged: false,
-    isPinned: cfg.isPinned || false
+    isPinned: cfg.isPinned || false,
+    isRepulsor: cfg.isRepulsor || (cfg.kind === 'wormhole'),
+    flareTimer: 0
   };
 
   if (hitMesh) hitMesh.userData.bodyRef = body;
@@ -1024,13 +1073,12 @@ function addBody(cfg) {
 }
 
 function updateBodyPhysicalParams(body, newSolarMass, newRadiusKm) {
-  body.solarMass = Math.max(1e-8, newSolarMass);
-  body.mass = massSolarToSim(body.solarMass);
+  body.solarMass = Math.max(1e-9, newSolarMass);
+  body.mass = massSolarToSim(body.solarMass, body.kind);
 
-  if (body.kind === 'blackhole') {
-    // Khóa chặt công thức bán kính Schwarzschild: R_s = 2.95325 * M_sun (km)
+  if (body.kind === 'blackhole' || body.kind === 'quasar') {
     body.radiusKm = calcSchwarzschildKm(body.solarMass);
-    body.baseTempK = 6.17e-8 / body.solarMass; // Nhiệt độ bức xạ Hawking thực tế
+    body.baseTempK = 6.17e-8 / body.solarMass;
   } else {
     body.radiusKm = Math.max(0.1, newRadiusKm);
   }
@@ -1056,6 +1104,8 @@ function removeBody(body) {
 
 function clearUniverse() {
   while (bodies.length > 0) removeBody(bodies[0]);
+  debrisList.forEach(d => scene.remove(d.mesh));
+  debrisList = [];
   staticLines.forEach(l => scene.remove(l));
   staticLines = [];
   shockwaves.forEach(s => scene.remove(s.mesh));
@@ -1066,14 +1116,129 @@ function clearUniverse() {
   document.getElementById('right-panel').classList.add('hidden');
 }
 
+// ==================== HỆ THỐNG MẢNH VỠ, XÉ TOẠC & SIÊU TÂN TINH ====================
+function spawnDebrisCloud(pos, baseVel, count, colorList, speedSpread, lifeSec, attractorForOrbit = null) {
+  for (let i = 0; i < count; i++) {
+    const col = colorList[Math.floor(Math.random() * colorList.length)];
+    const mesh = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.25 + Math.random() * 0.45, 0),
+      new THREE.MeshBasicMaterial({ color: col })
+    );
+    const offset = new THREE.Vector3(
+      (Math.random() - 0.5) * 3.5,
+      (Math.random() - 0.5) * 1.8,
+      (Math.random() - 0.5) * 3.5
+    );
+    mesh.position.copy(pos).add(offset);
+    scene.add(mesh);
+
+    let vel = baseVel.clone();
+    if (attractorForOrbit) {
+      // Mảnh xé toạc thủy triều bị kéo xoáy theo quỹ đạo quanh Hố đen / Hành tinh khổng lồ
+      const vOrb = computeCircularOrbitVelocity(mesh.position, attractorForOrbit);
+      vel = vOrb.multiplyScalar(0.75 + Math.random() * 0.35);
+    } else {
+      vel.add(new THREE.Vector3(
+        (Math.random() - 0.5) * speedSpread,
+        (Math.random() - 0.5) * speedSpread * 0.6,
+        (Math.random() - 0.5) * speedSpread
+      ));
+    }
+
+    debrisList.push({
+      mesh,
+      vel,
+      age: 0,
+      maxAge: lifeSec * (0.7 + Math.random() * 0.6)
+    });
+  }
+}
+
+// 1. Vụ nổ Siêu Tân Tinh (Supernova)
+function triggerSupernova(star) {
+  if (!star) return;
+  const pos = star.pos.clone();
+  const vel = star.vel.clone();
+  const mSolar = star.solarMass;
+  const name = star.name;
+  removeBody(star);
+
+  // Chớp sáng cường độ cao + 3 lớp sóng xung kích tinh vân
+  sunLight.intensity = 6.5;
+  setTimeout(() => { sunLight.intensity = 2.5; }, 450);
+
+  spawnShockwave(pos, 0xffffff, 45);
+  spawnShockwave(pos, 0x38bdf8, 85);
+  spawnShockwave(pos, 0xf43f5e, 120);
+
+  // Tàn dư tinh vân rực rỡ bắn tung tóe
+  spawnDebrisCloud(pos, vel, 180, [0xffffff, 0x38bdf8, 0xfbbf24, 0xf43f5e, 0xc084fc], 24, 14, null);
+
+  // Đẩy văng các hành tinh lân cận bởi sóng xung kích
+  for (const b of bodies) {
+    if (b.isPinned) continue;
+    const diff = new THREE.Vector3().subVectors(b.pos, pos);
+    const d = Math.max(10, diff.length());
+    if (d < 220) {
+      b.vel.addScaledVector(diff.normalize(), 180 / d);
+    }
+  }
+
+  // Lõi sao sụp đổ thành Hố Đen (nếu >= 20 M_sun) hoặc Sao Neutron Pulsar
+  if (mSolar >= 20) {
+    const bh = addBody({
+      name: `Hố Đen Tàn Dư (${name})`, typeLabel: 'Hố đen sau Siêu tân tinh', kind: 'blackhole',
+      solarMass: Math.max(8, mSolar * 0.4), isPinned: true,
+      desc: `Hình thành từ sự sụp đổ lõi của ${name} sau vụ nổ Siêu tân tinh.`,
+      x: pos.x, y: pos.y, z: pos.z
+    });
+    selectBody(bh);
+    showToast(`☢️ SIÊU TÂN TINH! Lõi ${name} sụp đổ thành Hố Đen!`);
+  } else {
+    const ns = addBody({
+      name: `Pulsar Tàn Dư (${name})`, typeLabel: 'Sao Neutron sau Siêu tân tinh', kind: 'neutron',
+      solarMass: 1.5, radiusKm: 11, baseTempK: 850000, isPinned: true,
+      desc: `Lõi sao neutron siêu đặc còn sót lại sau vụ nổ Siêu tân tinh của ${name}.`,
+      x: pos.x, y: pos.y, z: pos.z
+    });
+    selectBody(ns);
+    showToast(`☢️ SIÊU TÂN TINH! Lõi ${name} biến thành Sao Neutron Pulsar!`);
+  }
+}
+
+// 2. Xé toạc hành tinh (Thủy triều / Nổ vỡ vụn / Bốc hơi)
+function shredPlanet(planet, mode = 'shatter', attractor = null) {
+  if (!planet) return;
+  const pos = planet.pos.clone();
+  const vel = planet.vel.clone();
+  const name = planet.name;
+  removeBody(planet);
+
+  if (mode === 'tidal') {
+    spawnShockwave(pos, 0xf97316, 22);
+    spawnDebrisCloud(pos, vel, 85, [0xfbbf24, 0xf97316, 0xef4444, 0x94a3b8], 6, 12, attractor);
+    showToast(`🌀 ${name} bị lực thủy triều xé toạc thành dòng mảnh vỡ!`);
+  } else if (mode === 'vaporize') {
+    spawnShockwave(pos, 0x38bdf8, 18);
+    spawnDebrisCloud(pos, vel, 50, [0xbae6fd, 0xfef08a, 0xffffff], 8, 7, null);
+    showToast(`🔥 ${name} đã bốc hơi hoàn toàn do nhiệt độ vượt quá 3.200 K!`);
+  } else {
+    spawnShockwave(pos, 0xfbbf24, 26);
+    spawnDebrisCloud(pos, vel, 75, [0x94a3b8, 0xd97706, 0xef4444, 0xfde047], 14, 11, null);
+    showToast(`💥 ${name} đã nổ vỡ vụn thành đám tiểu hành tinh!`);
+  }
+}
+
 function addOrbitRing(radius) {
   const pts = [];
   for (let i = 0; i <= 128; i++) {
     const a = (i / 128) * Math.PI * 2;
     pts.push(new THREE.Vector3(Math.cos(a) * radius, 0, Math.sin(a) * radius));
   }
-  const geo = new THREE.BufferGeometry().setFromPoints(pts);
-  const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.14 }));
+  const line = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.13 })
+  );
   line.visible = document.getElementById('chk-orbits').checked;
   scene.add(line);
   staticLines.push(line);
@@ -1081,8 +1246,8 @@ function addOrbitRing(radius) {
 
 function spawnShockwave(pos, colorHex = 0xfbbf24, maxScale = 25) {
   const mesh = new THREE.Mesh(
-    new THREE.RingGeometry(0.5, 1.2, 32),
-    new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending })
+    new THREE.RingGeometry(0.4, 1.15, 40),
+    new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false })
   );
   mesh.position.copy(pos);
   mesh.rotation.x = Math.PI / 2;
@@ -1101,22 +1266,22 @@ function computeCircularOrbitVelocity(pos, attractor) {
 
 function flyCameraToBody(body) {
   followTarget = body;
-  const dist = Math.max(body.radius * 5.2, 18);
+  const dist = Math.max(body.radius * 5.5, 11);
   cameraFlyGoal = {
     body,
     offset: new THREE.Vector3(dist * 0.85, dist * 0.55, dist * 1.05)
   };
-  showToast(`🔍 Đang bay tới cận cảnh: ${body.name}`);
+  showToast(`🔍 Bay tới cận cảnh: ${body.name}`);
 }
 
-// ==================== 6 QUY MÔ VŨ TRỤ THỰC TẾ ====================
+// ==================== 6 KỊCH BẢN VŨ TRỤ ====================
 function loadScenario(name) {
   clearUniverse();
   currentScenario = name;
   simDate = new Date();
 
   if (name === 'solar') {
-    camera.position.set(0, 145, 240);
+    camera.position.set(0, 145, 245);
     controls.target.set(0, 0, 0);
     sunLight.intensity = 2.5;
 
@@ -1125,34 +1290,110 @@ function loadScenario(name) {
       solarMass: 1.0, radiusKm: 696340, luminosity: 1.0, baseTempK: 5778,
       gravityStr: '274 m/s²', distStr: 'Trung tâm Hệ Mặt Trời',
       color: '#fbbf24', secColor: '#f97316', isPinned: true,
-      desc: 'Chiếm 99,86% khối lượng Hệ Mặt Trời. Nếu bạn đặt thêm một Hố Đen vào đây, toàn bộ hành tinh và Mặt Trời sẽ bị hút xoáy về phía hố đen.',
+      desc: 'Ngôi sao trung tâm Hệ Mặt Trời. Bạn có thể bấm nút ☢️ Kích Nổ Siêu Tân Tinh bên phải để cho Mặt Trời phát nổ!',
       x: 0, y: 0, z: 0
     });
 
     const planets = [
-      { name: 'Sao Thủy', type: 'Hành tinh đất đá', r: 26, mEarth: 0.055, radKm: 2439, g: '3.7 m/s²', dist: '0.39 AU', gh: 0, col: '#9ca3af', sec: '#6b7280', desc: 'Hành tinh gần Mặt Trời nhất, biên độ nhiệt ngày đêm lên tới 600°C.' },
-      { name: 'Sao Kim', type: 'Hành tinh đất đá', r: 40, mEarth: 0.815, radKm: 6051, g: '8.87 m/s²', dist: '0.72 AU', gh: 410, col: '#fde047', sec: '#d97706', desc: 'Hành tinh nóng nhất Hệ Mặt Trời do hiệu ứng nhà kính CO₂ đặc quánh.' },
-      { name: 'Trái Đất', type: 'Hành tinh đất đá', r: 58, mEarth: 1.0, radKm: 6371, g: '9.81 m/s²', dist: '1.00 AU', gh: 33, tex: 'earth', col: '#38bdf8', sec: '#16a34a', desc: 'Bật chế độ ✋ Kéo và kéo Trái Đất lại gần Mặt Trời để thấy nhiệt độ bề mặt tăng vọt!' },
-      { name: 'Sao Hỏa', type: 'Hành tinh đất đá', r: 78, mEarth: 0.107, radKm: 3389, g: '3.72 m/s²', dist: '1.52 AU', gh: 5, col: '#ef4444', sec: '#991b1b', desc: 'Hành tinh Đỏ với núi lửa Olympus Mons cao nhất Hệ Mặt Trời.' },
-      { name: 'Sao Mộc', type: 'Khí khổng lồ', r: 118, mEarth: 317.8, radKm: 69911, g: '24.79 m/s²', dist: '5.20 AU', gh: 15, tex: 'gas', col: '#fdba74', sec: '#b45309', desc: 'Hành tinh lớn nhất Hệ Mặt Trời, nặng gấp 2,5 lần tất cả hành tinh khác cộng lại.' },
-      { name: 'Sao Thổ', type: 'Khí khổng lồ', r: 162, mEarth: 95.2, radKm: 58232, g: '10.44 m/s²', dist: '9.58 AU', gh: 12, tex: 'gas', hasRings: true, col: '#fef08a', sec: '#ca8a04', desc: 'Nổi bật với hệ thống vành đai băng và đá rộng hàng trăm nghìn km.' },
-      { name: 'Sao Thiên Vương', type: 'Băng khổng lồ', r: 205, mEarth: 14.5, radKm: 25362, g: '8.69 m/s²', dist: '19.2 AU', gh: 8, col: '#67e8f9', sec: '#0891b2', desc: 'Trục tự quay nghiêng 98 độ như đang lăn trên quỹ đạo.' },
-      { name: 'Sao Hải Vương', type: 'Băng khổng lồ', r: 245, mEarth: 17.1, radKm: 24622, g: '11.15 m/s²', dist: '30.1 AU', gh: 10, col: '#3b82f6', sec: '#1d4ed8', desc: 'Hành tinh xa Mặt Trời nhất với gió bão siêu thanh trên 2.100 km/h.' }
+      { name: 'Sao Thủy', type: 'Hành tinh đất đá', r: 28, mEarth: 0.055, radKm: 2439, g: '3.7 m/s²', dist: '0.39 AU', gh: 0, col: '#9ca3af', sec: '#6b7280', desc: 'Hành tinh gần Mặt Trời nhất.' },
+      { name: 'Sao Kim', type: 'Hành tinh đất đá', r: 43, mEarth: 0.815, radKm: 6051, g: '8.87 m/s²', dist: '0.72 AU', gh: 410, col: '#fde047', sec: '#d97706', desc: 'Hành tinh nóng nhất do hiệu ứng nhà kính CO₂.' },
+      { name: 'Trái Đất', type: 'Hành tinh đất đá', r: 62, mEarth: 1.0, radKm: 6371, g: '9.81 m/s²', dist: '1.00 AU', gh: 33, tex: 'earth', col: '#38bdf8', sec: '#16a34a', desc: 'Có Mặt Trăng quay xung quanh. Nhấn đúp vào Trái Đất để soi cận cảnh hệ Trái Đất – Mặt Trăng!', moons: [
+        { name: 'Mặt Trăng (Moon)', d: 4.1, mEarth: 0.0123, radKm: 1737, col: '#cbd5e1', sec: '#64748b', desc: 'Vệ tinh tự nhiên duy nhất của Trái Đất, gây ra thủy triều đại dương.' }
+      ]},
+      { name: 'Sao Hỏa', type: 'Hành tinh đất đá', r: 84, mEarth: 0.107, radKm: 3389, g: '3.72 m/s²', dist: '1.52 AU', gh: 5, col: '#ef4444', sec: '#991b1b', desc: 'Hành tinh Đỏ giàu oxit sắt.' },
+      { name: 'Sao Mộc', type: 'Khí khổng lồ', r: 126, mEarth: 317.8, radKm: 69911, g: '24.79 m/s²', dist: '5.20 AU', gh: 15, tex: 'gas', col: '#fdba74', sec: '#b45309', desc: 'Hành tinh khí khổng lồ với các vệ tinh Galilean lớn quay quanh.', moons: [
+        { name: 'Vệ tinh Io', d: 9.0, mEarth: 0.015, radKm: 1821, col: '#fef08a', sec: '#ca8a04', desc: 'Thiên thể hoạt động núi lửa mạnh nhất Hệ Mặt Trời.' },
+        { name: 'Vệ tinh Europa', d: 12.2, mEarth: 0.008, radKm: 1560, col: '#e0f2fe', sec: '#7dd3fc', desc: 'Bề mặt băng dày che giấu đại dương nước lỏng khổng lồ bên dưới.' },
+        { name: 'Vệ tinh Ganymede', d: 15.8, mEarth: 0.025, radKm: 2634, col: '#94a3b8', sec: '#475569', desc: 'Mặt trăng lớn nhất Hệ Mặt Trời, lớn hơn cả Sao Thủy.' }
+      ]},
+      { name: 'Sao Thổ', type: 'Khí khổng lồ', r: 174, mEarth: 95.2, radKm: 58232, g: '10.44 m/s²', dist: '9.58 AU', gh: 12, tex: 'gas', hasRings: true, col: '#fef08a', sec: '#ca8a04', desc: 'Sở hữu vành đai băng rộng lớn và vệ tinh Titan.', moons: [
+        { name: 'Vệ tinh Titan', d: 14.0, mEarth: 0.0225, radKm: 2574, col: '#fbbf24', sec: '#b45309', desc: 'Mặt trăng duy nhất có bầu khí quyển dày đặc và các hồ chứa metan lỏng.' }
+      ]},
+      { name: 'Sao Thiên Vương', type: 'Băng khổng lồ', r: 218, mEarth: 14.5, radKm: 25362, g: '8.69 m/s²', dist: '19.2 AU', gh: 8, col: '#67e8f9', sec: '#0891b2', desc: 'Trục tự quay nghiêng 98 độ.' },
+      { name: 'Sao Hải Vương', type: 'Băng khổng lồ', r: 258, mEarth: 17.1, radKm: 24622, g: '11.15 m/s²', dist: '30.1 AU', gh: 10, col: '#3b82f6', sec: '#1d4ed8', desc: 'Hành tinh xa Mặt Trời nhất với gió bão siêu thanh.' }
     ];
 
     planets.forEach((p, idx) => {
       addOrbitRing(p.r);
-      const angle = idx * 0.88;
+      const angle = idx * 0.85;
       const pos = new THREE.Vector3(Math.cos(angle) * p.r, 0, Math.sin(angle) * p.r);
       const vel = computeCircularOrbitVelocity(pos, sun);
-      addBody({
+      const planetBody = addBody({
         name: p.name, typeLabel: p.type, kind: 'planet',
         solarMass: p.mEarth / EARTH_PER_SUN, radiusKm: p.radKm,
         gravityStr: p.g, distStr: p.dist, greenhouseK: p.gh,
         texStyle: p.tex || 'rocky', hasRings: p.hasRings || false, color: p.col, secColor: p.sec, desc: p.desc,
         x: pos.x, y: 0, z: pos.z, vx: vel.x, vy: 0, vz: vel.z
       });
+
+      // Thêm các Mặt Trăng / Vệ tinh quay quanh hành tinh mẹ
+      if (p.moons) {
+        p.moons.forEach((m, mIdx) => {
+          const mAng = mIdx * 2.1;
+          const mPos = new THREE.Vector3(pos.x + Math.cos(mAng) * m.d, 0, pos.z + Math.sin(mAng) * m.d);
+          const mVel = computeCircularOrbitVelocity(mPos, planetBody);
+          addBody({
+            name: m.name, typeLabel: 'Vệ tinh tự nhiên (Mặt Trăng)', kind: 'moon',
+            solarMass: m.mEarth / EARTH_PER_SUN, radiusKm: m.radKm,
+            gravityStr: '1.62 m/s²', distStr: `${(m.d * 93000).toLocaleString('vi-VN')} km từ hành tinh mẹ`,
+            color: m.col, secColor: m.sec, desc: m.desc,
+            x: mPos.x, y: 0, z: mPos.z, vx: mVel.x, vy: 0, vz: mVel.z
+          });
+        });
+      }
     });
+
+  } else if (name === 'monsters') {
+    camera.position.set(0, 155, 270);
+    controls.target.set(0, 0, 0);
+
+    const quasar = addBody({
+      name: 'Quasar 3C 273 (Chuẩn Tinh)', typeLabel: 'Quái vật hố đen phun tia plasma', kind: 'quasar',
+      solarMass: 886000000, gravityStr: 'Tia phản lực cận ánh sáng', distStr: '2.44 tỷ năm ánh sáng',
+      color: '#38bdf8', isPinned: true,
+      desc: 'Quái vật sáng nhất vũ trụ: Hố đen siêu khối lượng nuốt vật chất tạo ra đĩa bồi tụ sáng gấp 4 nghìn tỷ lần Mặt Trời kèm hai luồng tia plasma xuyên không gian.',
+      x: 0, y: 0, z: 0
+    });
+    selectBody(quasar);
+
+    addBody({
+      name: 'Sao Từ Magnetar SGR 1806-20', typeLabel: 'Quái vật từ trường vũ trụ', kind: 'magnetar',
+      solarMass: 2.1, radiusKm: 10, baseTempK: 1200000, gravityStr: '10¹⁵ Gauss (Từ trường hủy diệt)', distStr: '50,000 năm ánh sáng',
+      color: '#e879f9', isPinned: true,
+      desc: 'Sao neutron có từ trường mạnh nhất từng được biết (gấp 1 triệu tỷ lần Trái Đất). Định kỳ phát ra chấn động sao (Starquake) bắn sóng xung kích đẩy lùi vật chất xung quanh.',
+      x: -95, y: 0, z: 45
+    });
+
+    addBody({
+      name: 'Stephenson 2-18 (Siêu Khổng Lồ Đỏ)', typeLabel: 'Ngôi sao lớn nhất từng biết', kind: 'star',
+      solarMass: 28, radiusKm: 2150 * KM_PER_RSUN, luminosity: 440000, baseTempK: 3200,
+      gravityStr: '0.0005 m/s²', distStr: '18,900 năm ánh sáng',
+      color: '#ef4444', secColor: '#fbbf24', glowColor: 'rgba(239,68,68,0.6)', isPinned: true,
+      desc: 'Ngôi sao lớn nhất vũ trụ quan sát được: nếu đặt vào tâm Hệ Mặt Trời, bề mặt của nó sẽ nuốt trọn quỹ đạo Sao Thổ! Bấm ☢️ Kích Nổ Siêu Tân Tinh để xem vụ nổ hủy diệt.',
+      x: 105, y: 0, z: -40
+    });
+
+    addBody({
+      name: 'Lỗ Giun Einstein-Rosen (Wormhole)', typeLabel: 'Cổng không-thời gian phản hấp dẫn', kind: 'wormhole',
+      solarMass: 50000, gravityStr: 'Lực đẩy năng lượng âm (-G)', distStr: 'Dị thường không-thời gian',
+      color: '#a855f7', isPinned: true, isRepulsor: true,
+      desc: 'Cấu trúc cầu nối không-thời gian được giữ mở bởi vật chất lạ mang năng lượng âm, tạo ra trường phản hấp dẫn đẩy văng các thiên thể tiến lại gần.',
+      x: 15, y: 0, z: 115
+    });
+
+    // Thả một số hành tinh lang thang để quan sát bị Quasar xé toạc và Lỗ Giun đẩy lùi
+    for (let i = 0; i < 4; i++) {
+      const ang = i * 1.5 + 0.4;
+      const r = 52 + i * 14;
+      const pos = new THREE.Vector3(Math.cos(ang) * r, 0, Math.sin(ang) * r);
+      const vel = computeCircularOrbitVelocity(pos, quasar);
+      addBody({
+        name: `Hành Tinh Bị Đe Dọa #${i + 1}`, typeLabel: 'Hành tinh đá', kind: 'planet',
+        solarMass: 1 / EARTH_PER_SUN, radiusKm: 6371, color: '#38bdf8',
+        desc: 'Hành tinh nằm trong vùng ảnh hưởng của Quasar và các quái vật vũ trụ.',
+        x: pos.x, y: 0, z: pos.z, vx: vel.x, vy: 0, vz: vel.z
+      });
+    }
 
   } else if (name === 'blackhole') {
     camera.position.set(0, 65, 145);
@@ -1161,15 +1402,15 @@ function loadScenario(name) {
       name: 'Sagittarius A* (Tâm Ngân Hà)', typeLabel: 'Hố đen siêu khối lượng', kind: 'blackhole',
       solarMass: 4300000, gravityStr: '1.12 × 10⁶ m/s²', distStr: '26,673 năm ánh sáng',
       color: '#f97316', isPinned: true,
-      desc: 'Hố đen siêu khối lượng 4,3 triệu Mặt Trời ở trung tâm Dải Ngân Hà. Thử chỉnh khối lượng ở bảng bên phải lên 66 tỷ M☉ để xem chân trời sự kiện phình to!',
+      desc: 'Hố đen siêu khối lượng 4,3 triệu Mặt Trời ở trung tâm Dải Ngân Hà.',
       x: 0, y: 0, z: 0
     });
     selectBody(sgrA);
 
     const sStars = [
-      { name: 'Sao S62', r: 44, mSun: 6.1, radKm: 1800000, col: '#fef08a', dist: '16 AU', desc: 'Ngôi sao tiến sát Sagittarius A* nhất, chịu hiệu ứng tương đối tính rộng rõ rệt.' },
-      { name: 'Sao S2 (S0-2)', r: 64, mSun: 14, radKm: 4200000, col: '#bae6fd', dist: '120 AU', desc: 'Đạt vận tốc 7.650 km/s (~2,55% tốc độ ánh sáng) khi lướt qua cận điểm hố đen.' },
-      { name: 'Sao Từ SGR J1745-2900', r: 92, mSun: 1.5, radKm: 11, kind: 'neutron', col: '#38bdf8', dist: '0.3 năm ánh sáng', desc: 'Sao Neutron từ trường cực mạnh quay quanh hố đen tâm Ngân Hà.' }
+      { name: 'Sao S62', r: 44, mSun: 6.1, radKm: 1800000, col: '#fef08a', dist: '16 AU', desc: 'Ngôi sao tiến sát Sagittarius A* nhất.' },
+      { name: 'Sao S2 (S0-2)', r: 64, mSun: 14, radKm: 4200000, col: '#bae6fd', dist: '120 AU', desc: 'Đạt vận tốc 7.650 km/s khi lướt qua cận điểm hố đen.' },
+      { name: 'Sao Từ SGR J1745-2900', r: 92, mSun: 1.5, radKm: 11, kind: 'magnetar', col: '#e879f9', dist: '0.3 năm ánh sáng', desc: 'Sao từ Magnetar quay quanh hố đen tâm Ngân Hà.' }
     ];
     sStars.forEach((s, i) => {
       addOrbitRing(s.r);
@@ -1177,7 +1418,7 @@ function loadScenario(name) {
       const pos = new THREE.Vector3(Math.cos(ang) * s.r, 0, Math.sin(ang) * s.r);
       const vel = computeCircularOrbitVelocity(pos, sgrA);
       addBody({
-        name: s.name, typeLabel: s.kind === 'neutron' ? 'Sao Neutron / Magnetar' : 'Sao cụm trung tâm',
+        name: s.name, typeLabel: s.kind === 'magnetar' ? 'Sao Từ Magnetar' : 'Sao cụm trung tâm',
         kind: s.kind || 'star', solarMass: s.mSun, radiusKm: s.radKm,
         luminosity: 50, baseTempK: 28000, distStr: s.dist, color: s.col, desc: s.desc,
         x: pos.x, y: 0, z: pos.z, vx: vel.x, vy: 0, vz: vel.z
@@ -1189,31 +1430,12 @@ function loadScenario(name) {
     controls.target.set(0, 0, 0);
     const ton = addBody({
       name: 'TON 618 (Siêu Hố Đen Quasar)', typeLabel: 'Hố đen cực đại (Ultramassive)', kind: 'blackhole',
-      solarMass: 66000000000, gravityStr: '73 m/s² (tại chân trời sự kiện)', distStr: '10.37 tỷ năm ánh sáng',
+      solarMass: 66000000000, gravityStr: '73 m/s² (chân trời sự kiện)', distStr: '10.37 tỷ năm ánh sáng',
       color: '#fb923c', isPinned: true,
-      desc: 'Một trong những hố đen lớn nhất từng được phát hiện: nặng 66 tỷ lần Mặt Trời, bán kính chân trời sự kiện lên tới 1.300 AU (gấp hơn 40 lần khoảng cách từ Mặt Trời tới Sao Hải Vương!).',
+      desc: 'Nặng 66 tỷ lần Mặt Trời, bán kính chân trời sự kiện lên tới 1.300 AU (gấp hơn 40 lần khoảng cách Mặt Trời – Sao Hải Vương).',
       x: 0, y: 0, z: 0
     });
     selectBody(ton);
-
-  } else if (name === 'pulsar') {
-    camera.position.set(0, 65, 140);
-    controls.target.set(0, 0, 0);
-    const p = addBody({
-      name: 'PSR J0737-3039A (Pulsar)', typeLabel: 'Sao Neutron quay nhanh', kind: 'neutron',
-      solarMass: 1.338, radiusKm: 11.5, luminosity: 0.4, baseTempK: 650000,
-      gravityStr: '1.8 × 10¹² m/s²', distStr: '2,400 năm ánh sáng', color: '#38bdf8',
-      desc: 'Lõi sụp đổ siêu đặc sau vụ nổ siêu tân tinh. Một thìa cà phê vật chất nặng hơn 1 tỷ tấn.',
-      x: -24, y: 0, z: 0, vx: 0, vy: 0, vz: 8.5
-    });
-    addBody({
-      name: 'Sao Đồng Hành Xanh', typeLabel: 'Sao khối lượng lớn', kind: 'star',
-      solarMass: 1.25, radiusKm: 1250000, luminosity: 12, baseTempK: 22000,
-      gravityStr: '110 m/s²', distStr: 'Quỹ đạo đôi 2.4 giờ', color: '#60a5fa',
-      desc: 'Ngôi sao đồng hành trong hệ sao đôi phát ra sóng hấp dẫn.',
-      x: 28, y: 0, z: 0, vx: 0, vy: 0, vz: -9.1
-    });
-    selectBody(p);
 
   } else if (name === 'galaxies') {
     camera.position.set(0, 175, 290);
@@ -1221,9 +1443,9 @@ function loadScenario(name) {
     const mw = addBody({
       name: 'Dải Ngân Hà (Milky Way)', typeLabel: 'Thiên hà xoắn ốc (SBbc)', kind: 'galaxy',
       solarMass: 1.5e12, radiusKm: 52850 * KM_PER_LY, baseTempK: 15,
-      gravityStr: 'Tâm Sagittarius A* (4.3M M☉)', distStr: '0 năm ánh sáng', redshift: 'z = 0.0000',
+      gravityStr: 'Tâm Sagittarius A*', distStr: '0 năm ánh sáng', redshift: 'z = 0.0000',
       color: '#fef08a', armColor: '#38bdf8', arms: 4, tiltX: 0.25,
-      desc: 'Thiên hà quê hương chứa ~300 tỷ ngôi sao, đang lao về phía Tiên Nữ với vận tốc 110 km/s.',
+      desc: 'Thiên hà quê hương chứa ~300 tỷ ngôi sao, đang lao về phía Tiên Nữ.',
       x: -85, y: 8, z: -30, vx: 3.8, vy: -0.3, vz: 1.8
     });
     addBody({
@@ -1242,10 +1464,10 @@ function loadScenario(name) {
     const galaxiesData = [
       { name: 'Nhóm Địa Phương (Milky Way & M31)', type: 'Cụm thiên hà nhà', mSun: 3e12, radLy: 5e6, dist: '0 ly (Trung tâm)', z: 'z = 0.000', col: '#fef08a', arm: '#38bdf8', x: 0, y: 0, zPos: 0, desc: 'Gồm Dải Ngân Hà, Tiên Nữ (M31), Tam Giác (M33) và hơn 80 thiên hà lùn.' },
       { name: 'Thiên Hà M87 (Siêu Đám Xử Nữ)', type: 'Thiên hà elip siêu khổng lồ', mSun: 6.5e12, radLy: 66000, shape: 'elliptical', dist: '53.5 triệu năm ánh sáng', z: 'z = 0.0043', col: '#fdba74', arm: '#f97316', x: 110, y: 20, zPos: -65, desc: 'Sở hữu hố đen siêu khối lượng M87* nặng 6,5 tỷ Mặt Trời.' },
-      { name: 'Thiên Hà Mũ Rộng Vành (Sombrero - M104)', type: 'Thiên hà xoắn ốc nhìn nghiêng', mSun: 8e11, radLy: 25000, tiltX: 1.38, dust: true, dist: '29.3 triệu năm ánh sáng', z: 'z = 0.0034', col: '#fde047', arm: '#eab308', x: -135, y: -25, zPos: 85, desc: 'Nổi bật với lõi phình cực sáng và vành bụi tối bao quanh như chiếc mũ rộng vành.' },
-      { name: 'Thiên Hà Xoáy Nước (Whirlpool - M51)', type: 'Thiên hà xoắn ốc kinh điển', mSun: 1.6e11, radLy: 38000, dist: '31 triệu năm ánh sáng', z: 'z = 0.0015', col: '#bae6fd', arm: '#38bdf8', x: -195, y: 55, zPos: -155, desc: 'Cấu trúc cánh tay xoắn ốc rõ nét đang tương tác với thiên hà NGC 5195.' },
-      { name: 'IC 1101 (Thiên Hà Lớn Nhất Biết Được)', type: 'Thiên hà elip khổng lồ (cD)', mSun: 1e14, radLy: 2e6, shape: 'elliptical', dist: '1.045 tỷ năm ánh sáng', z: 'z = 0.0779', col: '#fed7aa', arm: '#fb7185', x: 195, y: -45, zPos: 145, desc: 'Rộng gấp gần 40 lần Dải Ngân Hà, chứa tới 100 nghìn tỷ ngôi sao.' },
-      { name: 'JADES-GS-z14-0 (Thiên Hà Cổ Đại Nhất)', type: 'Thiên hà thời Bình Minh Vũ Trụ', mSun: 4e8, radLy: 800, dist: '33.8 tỷ năm ánh sáng', z: 'z = 14.32', col: '#f43f5e', arm: '#fb7185', x: 35, y: 110, zPos: 210, desc: 'Hình thành chỉ ~290 triệu năm sau Vụ Nổ Lớn (Big Bang), phát hiện bởi kính JWST.' },
+      { name: 'Thiên Hà Mũ Rộng Vành (Sombrero - M104)', type: 'Thiên hà xoắn ốc nhìn nghiêng', mSun: 8e11, radLy: 25000, tiltX: 1.38, dust: true, dist: '29.3 triệu năm ánh sáng', z: 'z = 0.0034', col: '#fde047', arm: '#eab308', x: -135, y: -25, zPos: 85, desc: 'Lõi phình cực sáng và vành bụi tối bao quanh.' },
+      { name: 'Thiên Hà Xoáy Nước (Whirlpool - M51)', type: 'Thiên hà xoắn ốc kinh điển', mSun: 1.6e11, radLy: 38000, dist: '31 triệu năm ánh sáng', z: 'z = 0.0015', col: '#bae6fd', arm: '#38bdf8', x: -195, y: 55, zPos: -155, desc: 'Cánh tay xoắn ốc kinh điển tương tác với NGC 5195.' },
+      { name: 'IC 1101 (Thiên Hà Lớn Nhất Biết Được)', type: 'Thiên hà elip khổng lồ (cD)', mSun: 1e14, radLy: 2e6, shape: 'elliptical', dist: '1.045 tỷ năm ánh sáng', z: 'z = 0.0779', col: '#fed7aa', arm: '#fb7185', x: 195, y: -45, zPos: 145, desc: 'Rộng gấp gần 40 lần Dải Ngân Hà, chứa 100 nghìn tỷ ngôi sao.' },
+      { name: 'JADES-GS-z14-0 (Thiên Hà Cổ Đại Nhất)', type: 'Thiên hà thời Bình Minh Vũ Trụ', mSun: 4e8, radLy: 800, dist: '33.8 tỷ năm ánh sáng', z: 'z = 14.32', col: '#f43f5e', arm: '#fb7185', x: 35, y: 110, zPos: 210, desc: 'Hình thành chỉ ~290 triệu năm sau Big Bang, phát hiện bởi kính JWST.' },
       { name: 'Điểm Hút Lớn (Laniakea Supercluster)', type: 'Siêu đám thiên hà', mSun: 1e16, radLy: 2.6e8, dist: '200 triệu năm ánh sáng', z: 'z = 0.016', col: '#c084fc', arm: '#818cf8', x: -75, y: -95, zPos: -230, desc: 'Tâm hấp dẫn kéo hàng trăm nghìn thiên hà trong siêu đám Laniakea.' }
     ];
 
@@ -1253,9 +1475,7 @@ function loadScenario(name) {
     for (let i = 0; i < galaxiesData.length; i++) {
       for (let j = i + 1; j < galaxiesData.length; j++) {
         const a = galaxiesData[i], b = galaxiesData[j];
-        if (Math.hypot(a.x - b.x, a.y - b.y, a.zPos - b.zPos) < 340) {
-          pts.push(a.x, a.y, a.zPos, b.x, b.y, b.zPos);
-        }
+        if (Math.hypot(a.x - b.x, a.y - b.y, a.zPos - b.zPos) < 340) pts.push(a.x, a.y, a.zPos, b.x, b.y, b.zPos);
       }
     }
     const webGeo = new THREE.BufferGeometry();
@@ -1275,14 +1495,16 @@ function loadScenario(name) {
   }
 }
 
-// ==================== NHIỆT ĐỘ & BẢNG CHỈNH THÔNG SỐ THỰC TẾ ====================
+// ==================== NHIỆT ĐỘ & BẢNG CHỈNH THÔNG SỐ ====================
 function computeBodyTemperatureK(body) {
-  if (body.kind === 'star' || body.kind === 'blackhole' || body.kind === 'neutron' || body.kind === 'galaxy') return body.baseTempK;
+  if (body.kind === 'star' || body.kind === 'blackhole' || body.kind === 'quasar' || body.kind === 'neutron' || body.kind === 'magnetar' || body.kind === 'galaxy' || body.kind === 'wormhole') {
+    return body.baseTempK;
+  }
   let flux = 0;
   for (const other of bodies) {
     if (other !== body && other.kind === 'star') {
       const dist = body.pos.distanceTo(other.pos);
-      const auDist = Math.max(0.05, dist / 58);
+      const auDist = Math.max(0.05, dist / 62);
       flux += (other.luminosity || 1) / (auDist * auDist);
     }
   }
@@ -1294,39 +1516,39 @@ function syncInspectorInputs(body) {
   const massInput = document.getElementById('real-mass-input');
   const massUnit = document.getElementById('real-mass-unit');
   if (body.solarMass >= 1e9) {
-    massUnit.value = 'billion_sun';
-    massInput.value = +(body.solarMass / 1e9).toFixed(3);
+    massUnit.value = 'billion_sun'; massInput.value = +(body.solarMass / 1e9).toFixed(3);
   } else if (body.solarMass >= 1e6) {
-    massUnit.value = 'million_sun';
-    massInput.value = +(body.solarMass / 1e6).toFixed(3);
+    massUnit.value = 'million_sun'; massInput.value = +(body.solarMass / 1e6).toFixed(3);
   } else if (body.solarMass >= 0.05) {
-    massUnit.value = 'sun';
-    massInput.value = +body.solarMass.toFixed(3);
+    massUnit.value = 'sun'; massInput.value = +body.solarMass.toFixed(3);
   } else {
-    massUnit.value = 'earth';
-    massInput.value = +(body.solarMass * EARTH_PER_SUN).toFixed(3);
+    massUnit.value = 'earth'; massInput.value = +(body.solarMass * EARTH_PER_SUN).toFixed(4);
   }
   document.getElementById('real-mass-slider').value = 0;
 
   const radInput = document.getElementById('real-rad-input');
   const radUnit = document.getElementById('real-rad-unit');
   if (body.radiusKm >= KM_PER_LY * 0.1) {
-    radUnit.value = 'ly';
-    radInput.value = +(body.radiusKm / KM_PER_LY).toFixed(2);
+    radUnit.value = 'ly'; radInput.value = +(body.radiusKm / KM_PER_LY).toFixed(2);
   } else if (body.radiusKm >= KM_PER_AU * 0.2) {
-    radUnit.value = 'au';
-    radInput.value = +(body.radiusKm / KM_PER_AU).toFixed(2);
+    radUnit.value = 'au'; radInput.value = +(body.radiusKm / KM_PER_AU).toFixed(2);
   } else if (body.kind === 'star' && body.radiusKm >= KM_PER_RSUN * 0.2) {
-    radUnit.value = 'rsun';
-    radInput.value = +(body.radiusKm / KM_PER_RSUN).toFixed(2);
+    radUnit.value = 'rsun'; radInput.value = +(body.radiusKm / KM_PER_RSUN).toFixed(2);
   } else {
-    radUnit.value = 'km';
-    radInput.value = +body.radiusKm.toFixed(2);
+    radUnit.value = 'km'; radInput.value = +body.radiusKm.toFixed(2);
   }
 
-  document.getElementById('bh-real-presets').style.display = body.kind === 'blackhole' ? 'block' : 'none';
-  document.getElementById('insp-rad-label').textContent = body.kind === 'blackhole' ? 'Bán Kính Schwarzschild' : 'Bán Kính Thực';
-  document.getElementById('rad-input-label').textContent = body.kind === 'blackhole' ? 'Bán Kính Chân Trời Rₛ (Tự tính):' : 'Bán Kính Thực:';
+  const isBH = (body.kind === 'blackhole' || body.kind === 'quasar');
+  const isStar = (body.kind === 'star');
+  const isPlanetOrMoon = (body.kind === 'planet' || body.kind === 'moon');
+
+  document.getElementById('bh-real-presets').style.display = isBH ? 'block' : 'none';
+  document.getElementById('btn-supernova').style.display = isStar ? 'block' : 'none';
+  document.getElementById('btn-shatter').style.display = isPlanetOrMoon ? 'block' : 'none';
+  document.getElementById('btn-tidal-rip').style.display = isPlanetOrMoon ? 'block' : 'none';
+
+  document.getElementById('insp-rad-label').textContent = isBH ? 'Bán Kính Schwarzschild' : 'Bán Kính Thực';
+  document.getElementById('rad-input-label').textContent = isBH ? 'Bán Kính Chân Trời Rₛ:' : 'Bán Kính Thực:';
   document.getElementById('btn-pin').classList.toggle('active', body.isPinned);
   document.getElementById('btn-follow').classList.toggle('active', followTarget === body);
 }
@@ -1366,13 +1588,13 @@ function updateInspectorLive() {
   let heaviest = null;
   for (const b of bodies) if (b !== selectedBody && (!heaviest || b.mass > heaviest.mass)) heaviest = b;
   if (heaviest && currentScenario === 'solar') {
-    document.getElementById('insp-dist').textContent = `${(selectedBody.pos.distanceTo(heaviest.pos) / 58).toFixed(2)} AU`;
+    document.getElementById('insp-dist').textContent = `${(selectedBody.pos.distanceTo(heaviest.pos) / 62).toFixed(2)} AU`;
   } else {
     document.getElementById('insp-dist').textContent = selectedBody.distStr;
   }
 }
 
-// ==================== TƯƠNG TÁC CHUỘT 3D (CHỐNG TRÔI & DỌN MŨI TÊN SẠCH) ====================
+// ==================== TƯƠNG TÁC CHUỘT 3D ====================
 const raycaster = new THREE.Raycaster();
 const mouseNDC = new THREE.Vector2();
 let draggedBody = null;
@@ -1382,10 +1604,7 @@ let launchStartPos = new THREE.Vector3();
 let launchArrow = null;
 
 function clearLaunchArrow() {
-  if (launchArrow) {
-    scene.remove(launchArrow);
-    launchArrow = null;
-  }
+  if (launchArrow) { scene.remove(launchArrow); launchArrow = null; }
   isLaunching = false;
 }
 
@@ -1399,7 +1618,7 @@ function updateMouseNDC(clientX, clientY) {
 function getSmartWorldPoint() {
   const horizPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const pt = new THREE.Vector3();
-  if (raycaster.ray.intersectPlane(horizPlane, pt) && pt.distanceTo(controls.target) < 480) return pt;
+  if (raycaster.ray.intersectPlane(horizPlane, pt) && pt.distanceTo(controls.target) < 520) return pt;
   const camDir = new THREE.Vector3();
   camera.getWorldDirection(camDir);
   const fallbackPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(camDir.negate(), controls.target);
@@ -1420,13 +1639,17 @@ function startDraggingBody(body) {
 
 function getPresetConfig(presetKey) {
   const presets = {
+    moon: { name: 'Mặt Trăng Mới', typeLabel: 'Vệ tinh tự nhiên (Mặt Trăng)', kind: 'moon', solarMass: 0.0123 / EARTH_PER_SUN, radiusKm: 1737, color: '#cbd5e1', secColor: '#64748b', desc: 'Vệ tinh đá tự nhiên quay quanh hành tinh gần nhất.' },
     rocky: { name: 'Hành Tinh Đá Mới', typeLabel: 'Hành tinh đất đá', kind: 'planet', solarMass: 1 / EARTH_PER_SUN, radiusKm: 6371, greenhouseK: 15, color: '#38bdf8', secColor: '#0284c7', desc: 'Hành tinh đất đá khối lượng 1 M⊕.' },
-    gas: { name: 'Khí Khổng Lồ Mới', typeLabel: 'Hành tinh khí khổng lồ', kind: 'planet', solarMass: 300 / EARTH_PER_SUN, radiusKm: 68000, greenhouseK: 12, texStyle: 'gas', hasRings: true, color: '#f59e0b', secColor: '#b45309', desc: 'Hành tinh khí khổng lồ có vành đai băng.' },
+    gas: { name: 'Khí Khổng Lồ Mới', typeLabel: 'Khí khổng lồ', kind: 'planet', solarMass: 300 / EARTH_PER_SUN, radiusKm: 68000, greenhouseK: 12, texStyle: 'gas', hasRings: true, color: '#f59e0b', secColor: '#b45309', desc: 'Hành tinh khí khổng lồ có vành đai băng.' },
     sun: { name: 'Sao Lùn Vàng (1 M☉)', typeLabel: 'Sao dãy chính (G2V)', kind: 'star', solarMass: 1.0, radiusKm: 696340, luminosity: 1.0, baseTempK: 5778, color: '#fde047', secColor: '#f97316', desc: 'Ngôi sao giống Mặt Trời.' },
-    bluegiant: { name: 'Sao Siêu Lớn Xanh (20 M☉)', typeLabel: 'Sao siêu khổng lồ', kind: 'star', solarMass: 20, radiusKm: 696340 * 10, luminosity: 40, baseTempK: 32000, color: '#60a5fa', secColor: '#93c5fd', glowColor: 'rgba(96,165,250,0.6)', desc: 'Ngôi sao siêu nóng và sáng gấp hàng chục nghìn lần Mặt Trời.' },
-    neutron: { name: 'Sao Neutron (1.5 M☉)', typeLabel: 'Sao Neutron / Pulsar', kind: 'neutron', solarMass: 1.5, radiusKm: 11, baseTempK: 700000, color: '#38bdf8', desc: 'Sao Neutron siêu đặc với chùm tia bức xạ từ cực.' },
-    blackhole: { name: 'Hố Đen (10 M☉)', typeLabel: 'Hố đen khối lượng sao', kind: 'blackhole', solarMass: 10, color: '#f97316', desc: 'Hố đen khối lượng sao (10 M☉, bán kính Schwarzschild 29,5 km). Chỉnh khối lượng ở bảng bên phải để thay đổi kích thước thực!' },
-    superbh: { name: 'Hố Đen Siêu Lớn (4.3M M☉)', typeLabel: 'Supermassive Black Hole', kind: 'blackhole', solarMass: 4300000, color: '#fb923c', desc: 'Hố đen siêu khối lượng 4,3 triệu M☉ (bán kính 12,7 triệu km) có sức hút khổng lồ.' },
+    bluegiant: { name: 'Sao Siêu Lớn Xanh (22 M☉)', typeLabel: 'Sao siêu khổng lồ', kind: 'star', solarMass: 22, radiusKm: 696340 * 12, luminosity: 45, baseTempK: 32000, color: '#60a5fa', secColor: '#93c5fd', glowColor: 'rgba(96,165,250,0.6)', desc: 'Ngôi sao siêu nóng sẵn sàng bùng nổ Siêu tân tinh!' },
+    neutron: { name: 'Sao Neutron Pulsar', typeLabel: 'Sao Neutron quay nhanh', kind: 'neutron', solarMass: 1.5, radiusKm: 11, baseTempK: 700000, color: '#38bdf8', desc: 'Sao Neutron siêu đặc với chùm tia bức xạ từ cực.' },
+    blackhole: { name: 'Hố Đen (10 M☉)', typeLabel: 'Hố đen khối lượng sao', kind: 'blackhole', solarMass: 10, color: '#f97316', desc: 'Hố đen có lực thủy triều xé toạc các hành tinh tới gần.' },
+    quasar: { name: 'Quasar Chuẩn Tinh', typeLabel: 'Quái vật hố đen phun tia plasma', kind: 'quasar', solarMass: 500000000, color: '#38bdf8', desc: 'Hố đen siêu khối lượng phun hai luồng tia năng lượng cực đại.' },
+    magnetar: { name: 'Sao Từ Magnetar', typeLabel: 'Quái vật từ trường vũ trụ', kind: 'magnetar', solarMass: 2.1, radiusKm: 10, baseTempK: 1200000, color: '#e879f9', desc: 'Phát xung chấn động từ trường đẩy lùi vật chất xung quanh.' },
+    hypergiant: { name: 'Siêu Khổng Lồ Đỏ 2-18', typeLabel: 'Ngôi sao lớn nhất vũ trụ', kind: 'star', solarMass: 28, radiusKm: 2150 * KM_PER_RSUN, luminosity: 440000, baseTempK: 3200, color: '#ef4444', secColor: '#fbbf24', glowColor: 'rgba(239,68,68,0.6)', desc: 'Ngôi sao khổng lồ đường kính gấp 2.150 lần Mặt Trời.' },
+    wormhole: { name: 'Lỗ Giun (Wormhole)', typeLabel: 'Cổng phản hấp dẫn (-G)', kind: 'wormhole', solarMass: 45000, isRepulsor: true, color: '#a855f7', desc: 'Tạo trường phản hấp dẫn đẩy văng mọi thiên thể tiến lại gần.' },
     galaxy: { name: 'Thiên Hà Xoắn Ốc Mới', typeLabel: 'Thiên hà xoắn ốc', kind: 'galaxy', solarMass: 1.2e12, radiusKm: 55000 * KM_PER_LY, baseTempK: 15, color: '#fef08a', armColor: '#c084fc', desc: 'Thiên hà xoắn ốc chứa hàng trăm tỷ ngôi sao.' }
   };
   return presets[presetKey] || presets.rocky;
@@ -1455,24 +1678,35 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
     const hits = raycaster.intersectObjects(bodies.map(b => b.hitMesh).filter(Boolean), false);
     if (hits.length > 0 && hits[0].object.userData.bodyRef) startDraggingBody(hits[0].object.userData.bodyRef);
   } else if (interactionMode === 'place') {
-    // Chế độ ĐẶT ĐỨNG YÊN: Click là đặt ngay tại chỗ, không bao giờ bắn văng đi!
     const pt = getSmartWorldPoint();
     const cfg = getPresetConfig(activePreset);
     cfg.x = pt.x; cfg.y = pt.y; cfg.z = pt.z;
 
-    if (document.getElementById('chk-spawn-orbit').checked && bodies.length > 0) {
-      let attractor = bodies[0];
-      for (const b of bodies) if (b.mass > attractor.mass) attractor = b;
+    if (document.getElementById('chk-spawn-orbit').checked && bodies.length > 0 && !cfg.isRepulsor) {
+      // Nếu là Mặt Trăng -> tìm hành tinh gần nhất; ngược lại tìm vật thể nặng nhất
+      let attractor = null;
+      if (cfg.kind === 'moon') {
+        let minDist = Infinity;
+        for (const b of bodies) {
+          if (b.kind === 'planet' || b.kind === 'star') {
+            const d = pt.distanceTo(b.pos);
+            if (d < minDist) { minDist = d; attractor = b; }
+          }
+        }
+      }
+      if (!attractor) {
+        attractor = bodies[0];
+        for (const b of bodies) if (b.mass > attractor.mass) attractor = b;
+      }
       const vOrb = computeCircularOrbitVelocity(pt, attractor);
       cfg.vx = vOrb.x; cfg.vy = vOrb.y; cfg.vz = vOrb.z;
-    } else if (cfg.kind === 'blackhole' || cfg.kind === 'galaxy' || cfg.solarMass >= 1) {
-      // Hố đen / Sao lớn mặc định ghim đứng yên làm tâm hút để bạn quan sát các hành tinh bị hút vào
+    } else if (cfg.kind === 'blackhole' || cfg.kind === 'quasar' || cfg.kind === 'wormhole' || cfg.kind === 'galaxy' || cfg.solarMass >= 1) {
       cfg.isPinned = true;
     }
 
     const created = addBody(cfg);
     selectBody(created);
-    showToast(`📍 Đã đặt ${created.name} tại chỗ`);
+    showToast(`📍 Đã đặt: ${created.name}`);
   } else if (interactionMode === 'launch') {
     const pt = getSmartWorldPoint();
     isLaunching = true;
@@ -1511,9 +1745,20 @@ window.addEventListener('pointermove', (e) => {
 window.addEventListener('pointerup', (e) => {
   if (draggedBody) {
     draggedBody.isBeingDragged = false;
-    if (document.getElementById('chk-spawn-orbit').checked && !draggedBody.isPinned && bodies.length > 1) {
+    if (document.getElementById('chk-spawn-orbit').checked && !draggedBody.isPinned && !draggedBody.isRepulsor && bodies.length > 1) {
       let attractor = null;
-      for (const b of bodies) if (b !== draggedBody && (!attractor || b.mass > attractor.mass)) attractor = b;
+      if (draggedBody.kind === 'moon') {
+        let minD = Infinity;
+        for (const b of bodies) {
+          if (b !== draggedBody && (b.kind === 'planet' || b.kind === 'star')) {
+            const d = draggedBody.pos.distanceTo(b.pos);
+            if (d < minD) { minD = d; attractor = b; }
+          }
+        }
+      }
+      if (!attractor) {
+        for (const b of bodies) if (b !== draggedBody && (!attractor || b.mass > attractor.mass)) attractor = b;
+      }
       if (attractor) draggedBody.vel.copy(computeCircularOrbitVelocity(draggedBody.pos, attractor));
     }
     showToast(`Đã thả ${draggedBody.name}`);
@@ -1540,16 +1785,65 @@ window.addEventListener('pointerup', (e) => {
   }
 });
 
-// ==================== VẬT LÝ N-BODY & XÉ TOẠC THỦY TRIỀU ====================
+// ==================== VẬT LÝ N-BODY, GIỚI HẠN ROCHE & SIÊU TÂN TINH ====================
 function stepPhysics(dt) {
-  if (isPaused || bodies.length === 0) return;
+  if (isPaused) return;
   simDate = new Date(simDate.getTime() + dt * timeSpeed * 1000);
 
   const simStep = Math.min(dt * (1 + Math.log10(Math.max(1, timeSpeed)) * 0.65), 0.05);
-  const subSteps = 6;
+  const subSteps = 10; // Bước chia nhỏ để Mặt Trăng quay quanh hành tinh cực kỳ ổn định
   const h = simStep / subSteps;
   const G = G_CONST * gravityMult;
-  const allowCollisions = document.getElementById('chk-collisions').checked;
+  const allowRoche = document.getElementById('chk-roche').checked;
+  const allowThermal = document.getElementById('chk-thermal').checked;
+
+  // Cập nhật các mảnh vỡ tiểu hành tinh & tàn dư siêu tân tinh
+  for (let i = debrisList.length - 1; i >= 0; i--) {
+    const d = debrisList[i];
+    d.age += dt;
+    if (d.age >= d.maxAge) {
+      scene.remove(d.mesh);
+      debrisList.splice(i, 1);
+      continue;
+    }
+    for (const b of bodies) {
+      if (b.mass < 300) continue;
+      const diff = new THREE.Vector3().subVectors(b.pos, d.mesh.position);
+      const distSq = Math.max(diff.lengthSq(), 12);
+      const dist = Math.sqrt(distSq);
+      if ((b.kind === 'blackhole' || b.kind === 'quasar') && dist < b.radius * 1.15) {
+        d.age = d.maxAge; // Bị nuốt vào chân trời sự kiện
+        break;
+      }
+      const sign = b.isRepulsor ? -1 : 1;
+      d.vel.addScaledVector(diff.normalize(), sign * ((G * b.mass) / distSq) * dt);
+    }
+    d.mesh.position.addScaledVector(d.vel, dt);
+    d.mesh.rotation.x += dt * 3;
+    d.mesh.rotation.y += dt * 2;
+  }
+
+  // Xung chấn động sao từ Magnetar định kỳ
+  for (const b of bodies) {
+    if (b.kind === 'magnetar') {
+      b.flareTimer += dt;
+      if (b.flareTimer > 4.5) {
+        b.flareTimer = 0;
+        spawnShockwave(b.pos, 0xe879f9, 55);
+        for (const other of bodies) {
+          if (other !== b && !other.isPinned) {
+            const diff = new THREE.Vector3().subVectors(other.pos, b.pos);
+            const dist = diff.length();
+            if (dist < 110 && dist > 1) {
+              other.vel.addScaledVector(diff.normalize(), 45 / dist);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (bodies.length === 0) return;
 
   for (let step = 0; step < subSteps; step++) {
     const n = bodies.length;
@@ -1563,37 +1857,65 @@ function stepPhysics(dt) {
         const distSq = diff.lengthSq();
         const dist = Math.sqrt(distSq);
 
-        // Ngưỡng nuốt chửng / xé toạc thủy triều của Hố Đen rộng hơn chân trời sự kiện
-        const captureFactor = (bi.kind === 'blackhole' || bj.kind === 'blackhole') ? 1.35 : 0.75;
-        if (allowCollisions && !bi.isBeingDragged && !bj.isBeingDragged && dist < (bi.radius + bj.radius) * captureFactor) {
+        // Kiểm tra Giới hạn Roche (Xé toạc thủy triều) & Va chạm
+        if (!bi.isBeingDragged && !bj.isBeingDragged) {
           const big = bi.mass >= bj.mass ? bi : bj;
           const small = bi.mass >= bj.mass ? bj : bi;
+          const isSmallShreddable = (small.kind === 'planet' || small.kind === 'moon');
+          const isBigTidalMonster = (big.kind === 'blackhole' || big.kind === 'quasar' || big.kind === 'neutron' || big.kind === 'magnetar' || (big.kind === 'planet' && big.solarMass > 50 / EARTH_PER_SUN));
 
-          if (!big.isPinned) {
-            const totalM = big.mass + small.mass;
-            big.vel.multiplyScalar(big.mass).add(small.vel.clone().multiplyScalar(small.mass)).divideScalar(totalM);
+          // 1. Xé toạc thủy triều khi đi vào giới hạn Roche
+          const rocheDist = (big.kind === 'blackhole' || big.kind === 'quasar') ? big.radius * 3.1 : big.radius * 1.9;
+          if (allowRoche && isSmallShreddable && isBigTidalMonster && dist < rocheDist) {
+            shredPlanet(small, 'tidal', big);
+            return;
           }
 
-          const newSolarM = big.solarMass + small.solarMass;
-          const newRadKm = big.kind === 'blackhole'
-            ? calcSchwarzschildKm(newSolarM)
-            : Math.cbrt(Math.pow(big.radiusKm, 3) + Math.pow(small.radiusKm, 3));
-          updateBodyPhysicalParams(big, newSolarM, newRadKm);
+          // 2. Va chạm trực diện
+          if (dist < (bi.radius + bj.radius) * 0.8) {
+            // Hai ngôi sao lớn đâm nhau -> Bùng nổ Siêu Tân Tinh!
+            if (bi.kind === 'star' && bj.kind === 'star' && (bi.solarMass + bj.solarMass) >= 6) {
+              const bigStar = bi.solarMass >= bj.solarMass ? bi : bj;
+              const smallStar = bi.solarMass >= bj.solarMass ? bj : bi;
+              bigStar.solarMass += smallStar.solarMass;
+              removeBody(smallStar);
+              triggerSupernova(bigStar);
+              return;
+            }
 
-          spawnShockwave(small.pos, big.kind === 'blackhole' ? 0xf97316 : 0xfef08a, big.radius * 4.5);
-          if (big.kind === 'blackhole') {
-            showToast(`🕳️ ${big.name} đã nuốt chửng ${small.name}!`);
+            // Hai hành tinh/mặt trăng đâm nhau -> Nổ vỡ vụn thành đám tiểu hành tinh!
+            if (bi.kind === 'planet' && bj.kind === 'planet' && bi.solarMass < 20 / EARTH_PER_SUN && bj.solarMass < 20 / EARTH_PER_SUN) {
+              shredPlanet(small, 'shatter');
+              shredPlanet(big, 'shatter');
+              return;
+            }
+
+            // Hố đen hoặc vật thể khổng lồ nuốt chửng
+            if (!big.isPinned) {
+              const totalM = big.mass + small.mass;
+              big.vel.multiplyScalar(big.mass).add(small.vel.clone().multiplyScalar(small.mass)).divideScalar(totalM);
+            }
+            const newSolarM = big.solarMass + small.solarMass;
+            const newRadKm = (big.kind === 'blackhole' || big.kind === 'quasar')
+              ? calcSchwarzschildKm(newSolarM)
+              : Math.cbrt(Math.pow(big.radiusKm, 3) + Math.pow(small.radiusKm, 3));
+            updateBodyPhysicalParams(big, newSolarM, newRadKm);
+            spawnShockwave(small.pos, 0xf97316, big.radius * 4);
+            removeBody(small);
+            if (selectedBody === big) syncInspectorInputs(big);
+            return;
           }
-          removeBody(small);
-          if (selectedBody === big) syncInspectorInputs(big);
-          return;
         }
 
-        const softSq = Math.max(distSq, 14);
+        // Lực hấp dẫn (hoặc phản hấp dẫn nếu là Lỗ Giun)
+        const softSq = Math.max(distSq, 8);
         const forceMag = (G * bi.mass * bj.mass) / softSq;
         const dir = diff.normalize();
-        acc[i].addScaledVector(dir, forceMag / bi.mass);
-        acc[j].addScaledVector(dir, -forceMag / bj.mass);
+        const signI = bj.isRepulsor ? -1 : 1;
+        const signJ = bi.isRepulsor ? -1 : 1;
+
+        acc[i].addScaledVector(dir, signI * (forceMag / bi.mass));
+        acc[j].addScaledVector(dir, -signJ * (forceMag / bj.mass));
       }
     }
 
@@ -1603,9 +1925,22 @@ function stepPhysics(dt) {
       bodies[i].pos.addScaledVector(bodies[i].vel, h);
     }
   }
+
+  // 3. Kiểm tra bốc hơi hành tinh khi nhiệt độ vượt quá 3.200 K
+  if (allowThermal) {
+    for (let i = bodies.length - 1; i >= 0; i--) {
+      const b = bodies[i];
+      if ((b.kind === 'planet' || b.kind === 'moon') && !b.isBeingDragged) {
+        if (computeBodyTemperatureK(b) > 3200) {
+          shredPlanet(b, 'vaporize');
+          break;
+        }
+      }
+    }
+  }
 }
 
-// ==================== VÒNG LẶP RENDER & CHỐNG CHỒNG CHỮ ====================
+// ==================== VÒNG LẶP RENDER ====================
 const clock = new THREE.Clock();
 function animate() {
   requestAnimationFrame(animate);
@@ -1614,13 +1949,12 @@ function animate() {
   const prevFollowPos = followTarget ? followTarget.pos.clone() : null;
   stepPhysics(dt);
 
-  // Camera bay tới cận cảnh mượt mà
   if (cameraFlyGoal) {
     const goalTarget = cameraFlyGoal.body.pos.clone();
     const goalCamPos = goalTarget.clone().add(cameraFlyGoal.offset);
     controls.target.lerp(goalTarget, 0.12);
     camera.position.lerp(goalCamPos, 0.12);
-    if (camera.position.distanceTo(goalCamPos) < 0.8) cameraFlyGoal = null;
+    if (camera.position.distanceTo(goalCamPos) < 0.6) cameraFlyGoal = null;
   } else if (followTarget && prevFollowPos && !followTarget.isBeingDragged) {
     const deltaMove = new THREE.Vector3().subVectors(followTarget.pos, prevFollowPos);
     camera.position.add(deltaMove);
@@ -1630,22 +1964,22 @@ function animate() {
   const showLabels = document.getElementById('chk-labels').checked;
   const showTrails = document.getElementById('chk-trails').checked;
   const placedBoxes = [];
-
-  // Ưu tiên hiển thị nhãn thiên thể đang chọn và vật thể khối lượng lớn trước để chống chồng chữ
   const sortedForLabels = [...bodies].sort((a, b) => (b === selectedBody ? 1e30 : b.solarMass) - (a === selectedBody ? 1e30 : a.solarMass));
 
   for (const b of bodies) {
     b.group.position.copy(b.pos);
-    if (b.kind === 'blackhole') {
-      if (b.group.userData.diskMesh) b.group.userData.diskMesh.rotation.z -= dt * 1.6;
-      if (b.group.userData.diskParticles) b.group.userData.diskParticles.rotation.y += dt * 2.2;
+    if (b.kind === 'blackhole' || b.kind === 'quasar') {
+      if (b.group.userData.diskMesh) b.group.userData.diskMesh.rotation.z -= dt * 1.7;
       if (b.group.userData.lensMesh) b.group.userData.lensMesh.lookAt(camera.position);
-    } else if (b.kind === 'neutron' && b.group.userData.pulsarRotor) {
+    } else if (b.kind === 'wormhole' && b.group.userData.throatRing) {
+      b.group.userData.throatRing.lookAt(camera.position);
+      b.group.userData.throatRing.rotation.z += dt * 2.5;
+    } else if ((b.kind === 'neutron' || b.kind === 'magnetar') && b.group.userData.pulsarRotor) {
       b.group.userData.pulsarRotor.rotation.y += dt * 20;
     } else if (b.kind === 'galaxy' && b.group.userData.spiralPoints) {
       b.group.userData.spiralPoints.rotation.y += dt * 0.1;
     } else {
-      b.group.rotation.y += dt * 0.4;
+      b.group.rotation.y += dt * 0.45;
     }
 
     b.trailLine.visible = showTrails;
@@ -1662,20 +1996,21 @@ function animate() {
   }
 
   for (const b of sortedForLabels) {
-    if (!showLabels) {
-      b.labelEl.style.display = 'none';
-      continue;
-    }
+    if (!showLabels) { b.labelEl.style.display = 'none'; continue; }
     const proj = b.pos.clone().project(camera);
-    if (proj.z > 1) {
+    if (proj.z > 1) { b.labelEl.style.display = 'none'; continue; }
+
+    // Ẩn nhãn Mặt Trăng khi camera zoom quá xa để tránh rối mắt, tự hiện khi zoom lại gần hành tinh
+    const camDist = camera.position.distanceTo(b.pos);
+    if (b.kind === 'moon' && b !== selectedBody && camDist > 130) {
       b.labelEl.style.display = 'none';
       continue;
     }
+
     const sx = (proj.x * 0.5 + 0.5) * window.innerWidth;
     const sy = (-proj.y * 0.5 + 0.5) * window.innerHeight;
-    const box = { x1: sx - 55, y1: sy - 26, x2: sx + 55, y2: sy - 4 };
+    const box = { x1: sx - 52, y1: sy - 24, x2: sx + 52, y2: sy - 4 };
 
-    // Kiểm tra va chạm nhãn 2D để ẩn bớt nhãn chồng đè khi zoom xa
     const overlaps = b !== selectedBody && placedBoxes.some(p => !(box.x2 < p.x1 || box.x1 > p.x2 || box.y2 < p.y1 || box.y1 > p.y2));
     if (overlaps) {
       b.labelEl.style.display = 'none';
@@ -1689,7 +2024,7 @@ function animate() {
 
   for (let i = shockwaves.length - 1; i >= 0; i--) {
     const sw = shockwaves[i];
-    sw.age += dt * 2.2;
+    sw.age += dt * 1.6;
     const s = 1 + sw.age * sw.maxScale;
     sw.mesh.scale.set(s, s, 1);
     sw.mesh.material.opacity = Math.max(0, 1 - sw.age);
@@ -1710,10 +2045,10 @@ function showToast(msg) {
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(t._timer);
-  t._timer = setTimeout(() => t.classList.remove('show'), 2800);
+  t._timer = setTimeout(() => t.classList.remove('show'), 2900);
 }
 
-// ==================== SỰ KIỆN CHỈNH THÔNG SỐ VẬT LÝ THỰC TẾ ====================
+// ==================== SỰ KIỆN CHỈNH THÔNG SỐ & HỦY DIỆT ====================
 function applyRealMassFromUI() {
   if (!selectedBody) return;
   const val = parseFloat(document.getElementById('real-mass-input').value);
@@ -1726,9 +2061,7 @@ function applyRealMassFromUI() {
   else if (unit === 'billion_sun') solarMass = val * 1e9;
 
   updateBodyPhysicalParams(selectedBody, solarMass, selectedBody.radiusKm);
-  if (selectedBody.kind === 'blackhole') {
-    syncInspectorInputs(selectedBody);
-  }
+  if (selectedBody.kind === 'blackhole' || selectedBody.kind === 'quasar') syncInspectorInputs(selectedBody);
 }
 
 document.getElementById('real-mass-input').addEventListener('change', applyRealMassFromUI);
@@ -1737,9 +2070,8 @@ document.getElementById('real-mass-unit').addEventListener('change', applyRealMa
 document.getElementById('real-mass-slider').addEventListener('input', (e) => {
   if (!selectedBody) return;
   const exp = parseFloat(e.target.value);
-  const base = selectedBody._sliderBaseMass || selectedBody.solarMass;
   if (!selectedBody._sliderBaseMass) selectedBody._sliderBaseMass = selectedBody.solarMass;
-  const newSolar = base * Math.pow(10, exp);
+  const newSolar = selectedBody._sliderBaseMass * Math.pow(10, exp);
   updateBodyPhysicalParams(selectedBody, newSolar, selectedBody.radiusKm);
   syncInspectorInputs(selectedBody);
   document.getElementById('real-mass-slider').value = exp;
@@ -1759,10 +2091,8 @@ function applyRealRadiusFromUI() {
   else if (unit === 'rsun') radKm = val * KM_PER_RSUN;
   else if (unit === 'ly') radKm = val * KM_PER_LY;
 
-  if (selectedBody.kind === 'blackhole') {
-    // Đảo ngược công thức R_s -> tự tính ra Khối lượng Mặt Trời tương ứng!
-    const impliedSolarMass = radKm / 2.95325;
-    updateBodyPhysicalParams(selectedBody, impliedSolarMass, radKm);
+  if (selectedBody.kind === 'blackhole' || selectedBody.kind === 'quasar') {
+    updateBodyPhysicalParams(selectedBody, radKm / 2.95325, radKm);
     syncInspectorInputs(selectedBody);
   } else {
     updateBodyPhysicalParams(selectedBody, selectedBody.solarMass, radKm);
@@ -1785,6 +2115,22 @@ document.querySelectorAll('#bh-real-presets button').forEach(btn => {
   });
 });
 
+// Nút kích nổ Siêu Tân Tinh & Xé Toạc Hành Tinh
+document.getElementById('btn-supernova').addEventListener('click', () => {
+  if (selectedBody && selectedBody.kind === 'star') triggerSupernova(selectedBody);
+});
+
+document.getElementById('btn-shatter').addEventListener('click', () => {
+  if (selectedBody) shredPlanet(selectedBody, 'shatter');
+});
+
+document.getElementById('btn-tidal-rip').addEventListener('click', () => {
+  if (!selectedBody) return;
+  let attractor = null;
+  for (const b of bodies) if (b !== selectedBody && (!attractor || b.mass > attractor.mass)) attractor = b;
+  shredPlanet(selectedBody, 'tidal', attractor);
+});
+
 // ==================== SỰ KIỆN GIAO DIỆN ====================
 function setInteractionMode(mode) {
   interactionMode = mode;
@@ -1793,9 +2139,9 @@ function setInteractionMode(mode) {
     document.getElementById('mode-' + m).classList.toggle('active', mode === m);
   });
   const hint = document.getElementById('mode-hint');
-  if (mode === 'select') hint.innerHTML = '<b>Click</b> xem thông tin • <b>Nhấn đúp (Double-click)</b> vào thiên thể để bay tới cận cảnh!';
-  else if (mode === 'drag') hint.innerHTML = 'Nhấn giữ chuột vào bất kỳ hành tinh hoặc hố đen nào rồi <b>kéo thả</b> đến vị trí mới.';
-  else if (mode === 'place') hint.innerHTML = '<b>Click vào vùng không gian tối</b> để đặt ngay thiên thể đã chọn đứng yên tại chỗ.';
+  if (mode === 'select') hint.innerHTML = '<b>Click</b> xem thông số • <b>Nhấn đúp</b> vào hành tinh, mặt trăng hoặc hố đen để bay tới cận cảnh!';
+  else if (mode === 'drag') hint.innerHTML = 'Nhấn giữ chuột vào hành tinh rồi <b>kéo sát Hố đen</b> để xem xé toạc thủy triều, hoặc <b>kéo sát Mặt trời</b> để làm bốc hơi!';
+  else if (mode === 'place') hint.innerHTML = '<b>Click vào vùng không gian tối</b> để đặt thiên thể đã chọn.';
   else hint.innerHTML = '<b>Nhấn giữ & kéo chuột</b> trên không gian để bắn thiên thể theo hướng và lực tùy ý.';
 }
 
@@ -1867,7 +2213,7 @@ document.getElementById('btn-delete').addEventListener('click', () => {
   if (!selectedBody) return;
   const n = selectedBody.name;
   removeBody(selectedBody);
-  showToast(`💥 Đã xóa ${n}`);
+  showToast(`🗑️ Đã xóa ${n}`);
 });
 
 window.addEventListener('resize', () => {
