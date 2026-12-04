@@ -1,0 +1,235 @@
+function createEarthMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uSunPos: { value: new THREE.Vector3() } },
+    vertexShader: `
+      uniform vec3 uSunPos; varying vec3 vObj, vSunO, vViewO;
+      void main(){
+        vObj = position; mat3 M = mat3(modelMatrix);
+        vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
+        vec3 Ls = uSunPos - modelMatrix[3].xyz, Vw = cameraPosition - wp;
+        vSunO = vec3(dot(M[0], Ls), dot(M[1], Ls), dot(M[2], Ls));
+        vViewO = vec3(dot(M[0], Vw), dot(M[1], Vw), dot(M[2], Vw));
+        gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+      }`,
+    fragmentShader: `
+      uniform float uTime; varying vec3 vObj, vSunO, vViewO; ${sharedNoiseGLSL}
+      float earthH(vec3 p){
+        vec3 w = p * 1.7;
+        vec3 q = w + 0.6 * vec3(noise3(w * 1.6 + 3.1), noise3(w * 1.6 + 7.7), noise3(w * 1.6 + 1.3));
+        float v = 0.0, a = 0.5; vec3 x = q * 1.25;
+        for (int i = 0; i < 6; i++) { v += a * noise3(x); x = x * 2.03 + vec3(5.2, 1.3, 8.1); a *= 0.5; }
+        return v;
+      }
+      vec3 rotY(vec3 p, float a){ float c = cos(a), s = sin(a); return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z); }
+      float cloudAt(vec3 p){
+        vec3 q = rotY(p, uTime * 0.012);
+        float c = fbm3(q * 3.0 + vec3(0.0, 0.0, 4.0) + 0.5 * vec3(noise3(q * 2.0), noise3(q * 2.0 + 5.0), 0.0));
+        return smoothstep(0.5, 0.74, c + 0.07 * sin(p.y * 14.0));
+      }
+      void main(){
+        vec3 P = normalize(vObj), L = normalize(vSunO), V = normalize(vViewO);
+        float SEA = 0.545, eps = 0.004;
+        float h = earthH(P);
+        vec3 t1 = normalize(cross(P, vec3(0.0, 1.0, 0.01))), t2 = cross(P, t1);
+        float h1 = earthH(normalize(P + t1 * eps)), h2 = earthH(normalize(P + t2 * eps));
+        float e = h - SEA;
+        float landK = smoothstep(-0.004, 0.006, e);
+        vec3 g = ((h1 - h) * t1 + (h2 - h) * t2) / eps;
+        vec3 N = normalize(P - 0.16 * landK * g);
+        float lat = abs(P.y);
+        float m = fbm3(P * 3.2 + 9.0);
+        float tmp = 1.0 - pow(lat, 1.6) * 1.2 - max(e, 0.0) * 1.8 + (noise3(P * 6.0) - 0.5) * 0.12;
+        float shelf = smoothstep(-0.10, 0.0, e);
+        vec3 ocean = mix(vec3(0.005, 0.035, 0.14), vec3(0.04, 0.32, 0.46), shelf * shelf);
+        vec3 sand = vec3(0.72, 0.58, 0.34);
+        vec3 land = mix(vec3(0.05, 0.19, 0.06), vec3(0.26, 0.40, 0.12), smoothstep(0.38, 0.62, m));
+        float des = smoothstep(0.50, 0.38, m) * smoothstep(0.10, 0.28, lat) * (1.0 - smoothstep(0.5, 0.72, lat));
+        land = mix(land, sand * (0.85 + 0.3 * noise3(P * 25.0)), des);
+        land = mix(land, vec3(0.42, 0.45, 0.36), smoothstep(0.62, 0.82, lat));
+        land = mix(land, vec3(0.38, 0.34, 0.30), smoothstep(0.09, 0.2, e));
+        land = mix(land, sand, 1.0 - smoothstep(0.004, 0.02, e));
+        land = mix(land, vec3(0.93, 0.95, 0.98), smoothstep(0.18, 0.0, tmp));
+        vec3 albedo = mix(ocean, land, landK);
+        float ice = smoothstep(0.88, 0.93, lat + (noise3(P * 8.0) - 0.5) * 0.08);
+        albedo = mix(albedo, vec3(0.9, 0.95, 1.0), ice);
+        float oceanMask = (1.0 - landK) * (1.0 - ice);
+
+        float ngl = dot(P, L), ndl = max(dot(N, L), 0.0);
+        float cl = cloudAt(P), cs = cloudAt(normalize(P + L * 0.03));
+        vec3 col = albedo * (0.012 + ndl * 1.1 * mix(1.0, 0.55, cs));
+        vec3 H = normalize(L + V);
+        col += vec3(1.0, 0.95, 0.85) * pow(max(dot(N, H), 0.0), 120.0) * 0.9 * oceanMask * (1.0 - cl) * step(0.0, ngl);
+        col += vec3(0.25, 0.5, 0.95) * pow(1.0 - max(dot(P, V), 0.0), 4.0) * 0.55 * smoothstep(-0.2, 0.4, ngl);
+        vec3 cloudCol = vec3(0.95, 0.97, 1.0) * (0.02 + smoothstep(-0.12, 0.7, ngl) * 1.05);
+        col = mix(col, cloudCol, cl * 0.92);
+        float night = smoothstep(0.05, -0.2, ngl);
+        float city = smoothstep(0.55, 0.8, fbm3(P * 11.0 + 4.0)) * smoothstep(0.66, 0.85, noise3(P * 70.0)) * landK * (1.0 - ice) * (1.0 - smoothstep(0.65, 0.85, lat));
+        col += vec3(1.0, 0.72, 0.38) * city * night * (1.0 - cl * 0.85) * 1.6;
+        col += vec3(1.0, 0.45, 0.15) * exp(-ngl * ngl * 36.0) * 0.05 * (cl + oceanMask * 0.5);
+        gl_FragColor = vec4(col, 1.0);
+      }`
+  });
+}
+
+function createBackSideGlowMaterial(colorHex, power = 3.2, intensity = 1.15) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(colorHex) }, uPower: { value: power }, uIntensity: { value: intensity } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.BackSide,
+    vertexShader: `
+      varying vec3 vNormalView, vViewPos;
+      void main() {
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = -mvPos.xyz; vNormalView = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor; uniform float uPower, uIntensity;
+      varying vec3 vNormalView, vViewPos;
+      void main() {
+        float rim = clamp(dot(-normalize(vNormalView), normalize(vViewPos)), 0.0, 1.0);
+        gl_FragColor = vec4(uColor, clamp(pow(rim, uPower) * uIntensity, 0.0, 1.0));
+      }
+    `
+  });
+}
+
+function createStarSurfaceMaterial(baseHex, isRedGiant = false, isWhiteDwarf = false) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uColor: { value: new THREE.Color(baseHex) },
+      uIsRedGiant: { value: isRedGiant ? 1.0 : 0.0 },
+      uIsWhiteDwarf: { value: isWhiteDwarf ? 1.0 : 0.0 }
+    },
+    vertexShader: `
+      varying vec2 vUv; varying vec3 vObj, vNormalView, vViewPos;
+      void main() {
+        vUv = uv; vObj = position;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = -mvPos.xyz; vNormalView = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime, uIsRedGiant, uIsWhiteDwarf;
+      uniform vec3 uColor;
+      varying vec2 vUv; varying vec3 vObj, vNormalView, vViewPos;
+      ${sharedNoiseGLSL}
+      void main() {
+        vec3 q = normalize(vObj); float gran1 = fbm3(q * 7.0 + vec3(uTime * 0.05, -uTime * 0.03, uTime * 0.04));
+        float gran2 = fbm3(q * 16.0 - vec3(uTime * 0.09, uTime * 0.06, -uTime * 0.07));
+        float plasma = mix(gran1, gran2, 0.45);
+        float limb = pow(clamp(dot(normalize(vNormalView), normalize(vViewPos)), 0.0, 1.0), 0.52);
+
+        vec3 surface;
+        if (uIsWhiteDwarf > 0.5) {
+          surface = mix(vec3(0.68, 0.88, 1.0), vec3(1.0, 1.0, 1.0), smoothstep(0.2, 0.85, plasma));
+        } else if (uIsRedGiant > 0.5) {
+          vec3 darkCell = vec3(0.28, 0.03, 0.01);
+          vec3 midMagma = vec3(0.86, 0.18, 0.03);
+          vec3 hotFilament = vec3(1.0, 0.58, 0.12);
+          surface = mix(darkCell, midMagma, smoothstep(0.22, 0.58, plasma));
+          surface = mix(surface, hotFilament, smoothstep(0.58, 0.88, plasma));
+        } else {
+          surface = mix(uColor * 0.55, mix(uColor, vec3(1.0, 0.98, 0.92), 0.52), smoothstep(0.25, 0.84, plasma));
+        }
+        float spots = smoothstep(0.62, 0.74, fbm3(q * 4.0 + 7.0)) * (1.0 - uIsWhiteDwarf);
+        surface *= 1.0 - 0.55 * spots;
+        surface *= (0.42 + 0.68 * limb) * 1.35;
+        gl_FragColor = vec4(surface, 1.0);
+      }
+    `
+  });
+}
+
+function createAccretionShaderMaterial(isQuasar) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uIsQuasar: { value: isQuasar ? 1.0 : 0.0 }, uFlareBoost: { value: 0.0 } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform float uTime, uIsQuasar, uFlareBoost;
+      varying vec2 vUv;
+      ${sharedNoiseGLSL}
+      void main() {
+        vec2 p = (vUv - 0.5) * 2.0;
+        float r = length(p);
+        if (r < 0.21 || r > 1.0) discard;
+        float normR = (r - 0.21) / 0.79;
+        float angle = atan(p.y, p.x);
+        float swirl = angle + uTime * (2.1 / (normR + 0.22)) - normR * 10.5;
+        float n1 = fbm(vec2(normR * 14.0, swirl * 2.0));
+        float n2 = fbm(vec2(normR * 28.0 - uTime * 0.7, swirl * 4.0));
+        float density = mix(n1, n2, 0.5) * (0.55 + 0.45 * sin(normR * 44.0 + n1 * 6.5));
+        float doppler = 0.3 + 1.25 * pow(0.5 + 0.5 * cos(angle + 0.55), 1.6);
+
+        vec3 hotInner = vec3(1.0, 0.96, 0.86);
+        vec3 midCol = uIsQuasar > 0.5 ? vec3(0.32, 0.82, 1.0) : vec3(1.0, 0.54, 0.14);
+        vec3 outerCol = uIsQuasar > 0.5 ? vec3(0.62, 0.24, 0.95) : vec3(0.68, 0.12, 0.03);
+        vec3 col = mix(mix(hotInner, midCol, smoothstep(0.0, 0.34, normR)), outerCol, smoothstep(0.34, 0.94, normR));
+        col *= 1.5 * doppler * (0.85 + density * 0.95 + uFlareBoost * 0.9);
+        float photonRing = exp(-pow((normR - 0.025) * 32.0, 2.0)) * 1.15;
+        col += hotInner * photonRing;
+        float alpha = clamp((density * 0.95 + photonRing * 0.55) * smoothstep(0.0, 0.035, normR) * pow(1.0 - normR, 1.55), 0.0, 1.0);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `
+  });
+}
+
+function createGravitationalLensShaderMaterial(isQuasar) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uIsQuasar: { value: isQuasar ? 1.0 : 0.0 } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform float uTime, uIsQuasar;
+      varying vec2 vUv;
+      ${sharedNoiseGLSL}
+      void main() {
+        vec2 p = (vUv - 0.5) * 2.0;
+        float r = length(p);
+        if (r < 0.44 || r > 1.0) discard;
+        float normR = (r - 0.44) / 0.56;
+        float angle = atan(p.y, p.x);
+        float arch = pow(abs(sin(angle)), 1.55);
+        float n = fbm(vec2(normR * 12.0, angle * 3.0 + uTime * 0.9));
+        vec3 col = mix(vec3(1.0, 0.94, 0.82), uIsQuasar > 0.5 ? vec3(0.4, 0.8, 1.0) : vec3(0.95, 0.45, 0.12), normR);
+        float photonRing = exp(-pow(normR * 14.0, 2.0)) * 0.95;
+        float haloArch = pow(1.0 - normR, 1.8) * arch * (0.45 + n * 0.55);
+        gl_FragColor = vec4(col, clamp((photonRing + haloArch * 0.72) * smoothstep(0.0, 0.04, normR), 0.0, 0.92));
+      }
+    `
+  });
+}
+
+function createVolumetricJetMaterial(colorHex) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(colorHex) } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: `
+      varying vec2 vUv; varying vec3 vNormalView, vViewPos;
+      void main() {
+        vUv = uv;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = -mvPos.xyz; vNormalView = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime; uniform vec3 uColor;
+      varying vec2 vUv; varying vec3 vNormalView, vViewPos;
+      ${sharedNoiseGLSL}
+      void main() {
+        float lenFade = pow(1.0 - vUv.y, 2.2) * smoothstep(0.0, 0.07, vUv.y);
+        float edgeSoft = pow(abs(dot(normalize(vNormalView), normalize(vViewPos))), 2.1);
+        float stream = fbm(vec2(vUv.x * 8.0, vUv.y * 15.0 - uTime * 6.5));
+        float coreHot = pow(edgeSoft, 2.8) * (1.0 - vUv.y * 0.75);
+        vec3 col = mix(uColor, vec3(0.95, 0.98, 1.0), coreHot * 0.65);
+        gl_FragColor = vec4(col, clamp(lenFade * edgeSoft * (0.38 + stream * 0.68), 0.0, 0.88));
+      }
+    `
+  });
+}
+
