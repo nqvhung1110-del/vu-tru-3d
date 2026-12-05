@@ -22,11 +22,14 @@
       <option value="ton618">⚫ Siêu Hố Đen TON 618 (66 Tỷ M☉)</option>
       <option value="galaxies">🌌 Va Chạm Thiên Hà (Milky Way & M31)</option>
       <option value="merger">🌠 Sáp Nhập Thiên Hà (N-body)</option>
+      <option value="gwmerger">🌊 Sáp Nhập Hai Hố Đen (Sóng Hấp Dẫn)</option>
+      <option value="milkyway">🌀 Ngân Hà (Tỉ Lệ Thật)</option>
       <option value="observable">🔭 Vũ Trụ Quan Sát Được (Siêu Đám)</option>
     </select>
     <button class="btn" id="btn-reset">↺ Đặt lại</button>
     <button class="btn" id="btn-save">💾 Lưu</button>
     <button class="btn" id="btn-load">📂 Tải</button>
+    <button class="btn" id="btn-sci">📈 Đồ thị</button>
     <input type="file" id="file-load" accept=".json,application/json" hidden>
     <button class="btn" id="btn-scale" title="Chuyển kích thước thiên thể giữa dễ nhìn và tỉ lệ thật">👁 Tỉ lệ: Dễ nhìn</button>
     <input type="date" id="jpl-date" class="hud-select" min="1800-01-01" max="2050-12-31" title="Ngày (UTC) theo lịch JPL">
@@ -70,8 +73,8 @@
     <b>Click</b> vào Mặt Trời để thử tiến hóa thành <b>Sao Khổng Lồ Đỏ → Tinh Vân → Sao Lùn Trắng</b>!
   </div>
 
-  <div>
-    <div class="section-title">Thư Viện Thiên Thể (Click Để Đặt)</div>
+  <details id="library">
+    <summary class="btn">📚 Thư viện thiên thể</summary>
     <div class="preset-grid">
       <button class="btn preset-btn" data-preset="moon">🌑 Mặt Trăng</button>
       <button class="btn preset-btn active" data-preset="rocky">🌍 Hành Tinh Đá</button>
@@ -87,7 +90,7 @@
       <button class="btn preset-btn" data-preset="wormhole">🌀 Lỗ Giun</button>
       <button class="btn preset-btn" data-preset="galaxy" style="grid-column: span 2;">🌌 Thiên Hà Xoắn Ốc</button>
     </div>
-  </div>
+  </details>
 
   <div>
     <div class="section-title">
@@ -109,6 +112,9 @@
       <label class="toggle-item"><span>Tiến Hóa Sao Tự Động</span><input type="checkbox" id="chk-stellar-evo" checked></label>
       <label class="toggle-item"><span>Hút Thủy Triều Roche</span><input type="checkbox" id="chk-roche" checked></label>
       <label class="toggle-item"><span>Bốc Hơi Nhiệt (>3.200 K)</span><input type="checkbox" id="chk-thermal" checked></label>
+      <label class="toggle-item"><span>Kéo Dãn Khi Rơi Vào Hố Đen</span><input type="checkbox" id="chk-spaghetti" checked></label>
+      <label class="toggle-item"><span>Thiên Hà Hút Sao</span><input type="checkbox" id="chk-gal-pull" checked></label>
+      <label class="toggle-item"><span>Mặt Trời Tự Do</span><input type="checkbox" id="chk-sun-free" checked></label>
     </div>
     <div id="nb-panel">
       <div class="nb-row"><span>Bộ tích phân</span>
@@ -209,6 +215,13 @@
     </div>
   </div>
 
+  <div class="real-edit-box" id="kerr-box" style="display:none;">
+    <div class="section-title">Hố Đen Quay (Kerr)</div>
+    <label>Spin a*: <b id="kerr-a-v">0</b></label>
+    <input type="range" id="kerr-a" min="0" max="0.998" step="0.001" value="0.5">
+    <div id="kerr-stats"></div>
+  </div>
+
   <div class="action-grid">
     <button class="btn btn-primary" id="btn-zoom-to">🔍 Bay Tới Cận Cảnh</button>
     <button class="btn" id="btn-pin">📌 Ghim Đứng Yên</button>
@@ -242,6 +255,16 @@
 <div id="place-chip"><span id="place-chip-text"></span><button class="btn" id="chip-edit">✏️ Sửa thông số</button><button class="btn" id="chip-cancel">✕</button></div>
 <div id="impact-report"><div><b>📊 Báo cáo va chạm</b><button class="btn" id="impact-close">✕</button></div><pre id="impact-body"></pre></div>
 <div id="merger-panel"><div id="merger-stats"></div><div class="mg-grid"><label>Tỉ số khối lượng: <b id="mg-q-v"></b><input type="range" id="mg-q" min="0.1" max="1" step="0.05"></label><label>Cận điểm (kpc): <b id="mg-rp-v"></b><input type="range" id="mg-rp" min="3" max="35" step="1"></label><label>Góc nghiêng đĩa 2 (°): <b id="mg-incl-v"></b><input type="range" id="mg-incl" min="0" max="180" step="5"></label><label>Tốc độ (triệu năm/giây): <b id="mg-rate-v"></b><input type="range" id="mg-rate" min="10" max="250" step="10"></label></div><button class="btn" id="mg-restart">↺ Chạy lại</button></div>
+<div id="gw-panel"><div id="gw-stats"></div><canvas id="gw-wave" width="520" height="110"></canvas><div class="mg-grid"><label>Tổng khối lượng: <b id="gw-mt-v"></b><input type="range" id="gw-mt" min="20" max="150" step="1"></label><label>Tỉ số khối lượng: <b id="gw-q-v"></b><input type="range" id="gw-q" min="0.2" max="1" step="0.05"></label><label>Khoảng cách đầu (GM/c²): <b id="gw-a0-v"></b><input type="range" id="gw-a0" min="7" max="16" step="0.5"></label><label>Tốc độ: <b id="gw-rate-v"></b><input type="range" id="gw-rate" min="0.25" max="3" step="0.25"></label></div><button class="btn" id="gw-restart">↺ Chạy lại</button></div>
+<div id="sci-panel">
+  <div id="sci-head"><b>📈 Đồ thị khoa học</b><span id="sci-meta"></span><button class="btn" id="sci-close">✕</button></div>
+  <div id="sci-tabs" class="sci-row"><button class="btn active" data-tab="hr">Hertzsprung–Russell</button><button class="btn" data-tab="d">Khoảng cách</button><button class="btn" data-tab="v">Vận tốc</button><button class="btn" id="sci-csv">📥 CSV</button><button class="btn" id="sci-clear">Xóa dữ liệu</button></div>
+  <div class="sci-row" id="sci-ctrl-line"><label><input type="checkbox" id="sci-log" checked> Trục log</label><select id="sci-ref" class="hud-select"></select></div>
+  <canvas id="sci-canvas"></canvas>
+  <div id="sci-legend" class="sci-row"></div>
+  <div id="sci-note"></div>
+</div>
+<div id="mw-info"></div>
 <div id="toast">Thông báo</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -271,5 +294,9 @@
 <script src="js/16-merger.js"></script>
 <script src="js/17-textures-save.js"></script>
 <script src="js/18-realism.js"></script>
+<script src="js/19-science-charts.js"></script>
+<script src="js/20-kerr-gw.js"></script>
+<script src="js/21-infall-galaxy.js"></script>
+<script src="js/22-milkyway.js"></script>
 </body>
 </html>

@@ -218,7 +218,7 @@ function updateBlackHolePass(elapsed) {
     .sort((a, b) => camera.position.distanceToSquared(a.pos) - camera.position.distanceToSquared(b.pos));
   for (const b of holes) {
     const disk = b.group.userData.diskMesh;
-    if (n >= 4) { disk.visible = true; continue; }
+    if (n >= 4) { disk.visible = !b.noDisk; continue; }
     disk.visible = false; // đĩa được vẽ trong bộ dò tia
     b.group.updateMatrixWorld(true);
     disk.getWorldQuaternion(_diskQ);
@@ -226,6 +226,7 @@ function updateBlackHolePass(elapsed) {
     u.uBHPos.value[n].copy(b.pos);
     // bán kính bóng đen = 3√3/2 rs ≈ 2,598 rs
     u.uBHData.value[n].set(b.group.scale.x * b.baseRadius / 2.598, b.kind === 'quasar' ? 1 : 0, b.group.userData.diskMat.uniforms.uFlareBoost.value);
+    u.uBHSpin.value[n].set(b.spin || 0, b.noDisk ? 1 : 0);
     n++;
   }
   u.uCount.value = n; u.uTime.value = elapsed; u.uCamPos.value.copy(camera.position);

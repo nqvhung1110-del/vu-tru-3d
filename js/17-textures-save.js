@@ -57,7 +57,7 @@ function applyRealTexture(body) {
 function serializeUniverse() {
   return { version: 1, scenario: currentScenario, time: elapsedSimSeconds, bodies: bodies.map(b => ({
     cfg: Object.assign({}, b.cfg, { name: b.name, typeLabel: b.typeLabel, kind: b.kind, solarMass: b.solarMass, radiusKm: b.radiusKm, luminosity: b.luminosity, baseTempK: b.baseTempK,
-      ageYears: b.ageYears, isRedGiant: b.isRedGiant, giantExpansion: b.giantExpansion, giantFactor: b.giantExpansion, isPinned: b.isPinned, isRepulsor: b.isRepulsor, desc: b.desc, distStr: b.distStr,
+      ageYears: b.ageYears, isRedGiant: b.isRedGiant, giantExpansion: b.giantExpansion, giantFactor: b.giantExpansion, isPinned: b.isPinned, isRepulsor: b.isRepulsor, desc: b.desc, distStr: b.distStr, spin: b.spin,
       x: b.pos.x, y: b.pos.y, z: b.pos.z, vx: b.vel.x, vy: b.vel.y, vz: b.vel.z, parentBody: null, orbitRadius: b.orbitRadius, orbitAngle: b.orbitAngle }),
     parent: b.parentBody ? bodies.indexOf(b.parentBody) : -1 })) };
 }
@@ -69,6 +69,7 @@ function restoreUniverse(data) {
   data.bodies.forEach((e, i) => { if (made[e.parent]) made[i].parentBody = made[e.parent]; });
 }
 document.getElementById('btn-save').addEventListener('click', () => {
+  if (window.GWSIM && GWSIM.state) { showToast('Chế độ sóng hấp dẫn chưa hỗ trợ lưu'); return; }
   if (merger) { showToast('Chế độ sáp nhập thiên hà chưa hỗ trợ lưu'); return; }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(serializeUniverse(), null, 1)], { type: 'application/json' }));
@@ -102,4 +103,3 @@ document.getElementById('mg-restart').addEventListener('click', startMerger);
 
 loadScenario('solar');
 syncHudOffset();
-animate();

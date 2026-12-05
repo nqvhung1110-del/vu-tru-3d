@@ -126,6 +126,18 @@ function shredPlanet(planet, mode = 'shatter', attractor = null) {
   }
 }
 
+// giải phóng geometry/material (không đụng texture dùng chung và geometry chung của Sprite)
+function disposeObject(root) {
+  if (!root) return;
+  root.traverse(o => {
+    if (o.geometry && !o.isSprite) o.geometry.dispose();
+    for (const m of [].concat(o.material || [])) {
+      m.dispose();
+      const i = animatedShaders.indexOf(m); if (i !== -1) animatedShaders.splice(i, 1);
+    }
+  });
+}
+
 function removeBody(body) {
   const idx = bodies.indexOf(body);
   if (idx === -1) return;
@@ -133,6 +145,7 @@ function removeBody(body) {
   scene.remove(body.trailLine);
   if (body.group.userData.accretionStream) scene.remove(body.group.userData.accretionStream);
   if (body.labelEl) body.labelEl.remove();
+  disposeObject(body.group); disposeObject(body.trailLine); disposeObject(body.group.userData.accretionStream);
   bodies.splice(idx, 1);
   if (selectedBody === body) { selectedBody = null; document.getElementById('right-panel').classList.add('hidden'); }
   if (followTarget === body) followTarget = null;
@@ -143,8 +156,8 @@ function clearUniverse() {
   const rep_ = document.getElementById('impact-report'); if (rep_) rep_.classList.remove('show');
   while (bodies.length > 0) removeBody(bodies[0]);
   debrisClear(); nbResetBaseline(true);
-  staticLines.forEach(l => scene.remove(l)); staticLines = [];
-  shockwaves.forEach(s => scene.remove(s.mesh)); shockwaves = [];
+  staticLines.forEach(l => { scene.remove(l); disposeObject(l); }); staticLines = [];
+  shockwaves.forEach(s => { scene.remove(s.mesh); disposeObject(s.mesh); }); shockwaves = [];
   selectedBody = null; followTarget = null; cameraFlyGoal = null;
   document.getElementById('right-panel').classList.add('hidden');
 }

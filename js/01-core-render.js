@@ -29,12 +29,14 @@ const LensShader = {
     uBHPos: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) },
     uBHN: { value: Array.from({ length: 4 }, () => new THREE.Vector3(0, 1, 0)) },
     uBHData: { value: Array.from({ length: 4 }, () => new THREE.Vector3(1, 0, 0)) }, // rs, quasar, flare
+    uBHSpin: { value: Array.from({ length: 4 }, () => new THREE.Vector2()) }, // a*, ẩn đĩa
     uCount: { value: 0 }, uSteps: { value: 240 }, uTime: { value: 0 }, uCamPos: { value: new THREE.Vector3() },
     uInvProj: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() }, uViewProj: { value: new THREE.Matrix4() }
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `
     uniform sampler2D tDiffuse; uniform vec3 uBHPos[4], uBHN[4], uBHData[4], uCamPos; uniform int uCount, uSteps; uniform float uTime;
+    uniform vec2 uBHSpin[4];
     uniform mat4 uInvProj, uCamWorld, uViewProj; varying vec2 vUv;
     float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h21(i), h21(i+vec2(1.0,0.0)), f.x), mix(h21(i+vec2(0.0,1.0)), h21(i+vec2(1.0,1.0)), f.x), f.y); }
@@ -68,16 +70,94 @@ const LensShader = {
       float a = smoothstep(3.0, 3.35, x) * (1.0 - smoothstep(7.5, 12.5, x)) * clamp(0.45 + turb * 0.75, 0.0, 0.96);
       return vec4(mix(warm, cool, quasar) * I, a);
     }
+    // ---- Kerr: trắc địa null trong toạ độ Kerr-Schild, đơn vị GM/c² = 1, trục quay = z ----
+    // Dò ngược từ camera = đi xuôi trong metric có spin -a (đối xứng t, phi), nên tia qua chân trời không bị kỳ dị.
+    float ksR(vec3 x, float a){ float q = dot(x, x) - a * a; return sqrt(max(0.5 * (q + sqrt(q * q + 4.0 * a * a * x.z * x.z)), 1e-4)); }
+    void ksDeriv(vec3 x, vec3 p, float a, out vec3 dx, out vec3 dp){
+      float r = ksR(x, a), r2 = r * r, a2 = a * a, q = dot(x, x) - a2;
+      vec3 dr = vec3(x.x * r2, x.y * r2, x.z * (r2 + a2)) / (r * max(2.0 * r2 - q, 1e-4));
+      float den = r2 * r2 + a2 * x.z * x.z, f = 2.0 * r2 * r / den, D = r2 + a2;
+      vec3 df = f * (3.0 * dr / r - (4.0 * r2 * r * dr + vec3(0.0, 0.0, 2.0 * a2 * x.z)) / den);
+      vec3 l = vec3((r * x.x + a * x.y) / D, (r * x.y - a * x.x) / D, x.z / r);
+      float N = r * (x.x * p.x + x.y * p.y) + a * (x.y * p.x - x.x * p.y);
+      float L = dot(l, p) + 1.0;
+      vec3 dlp = dr * ((x.x * p.x + x.y * p.y) / D - 2.0 * r * N / (D * D) - x.z * p.z / r2)
+               + vec3(r * p.x - a * p.y, r * p.y + a * p.x, 0.0) / D + vec3(0.0, 0.0, p.z / r);
+      dx = p - f * L * l;
+      dp = 0.5 * df * L * L + f * L * dlp;
+    }
+    float kerrIsco(float a){
+      float z1 = 1.0 + pow(1.0 - a * a, 1.0 / 3.0) * (pow(1.0 + a, 1.0 / 3.0) + pow(max(1.0 - a, 0.0), 1.0 / 3.0));
+      float z2 = sqrt(3.0 * a * a + z1 * z1);
+      return 3.0 + z2 - sqrt((3.0 - z1) * (3.0 + z1 + 2.0 * z2));
+    }
+    vec4 kerrDisk(float r, float phi, float lz, float a, float ri, float quasar, float flare){
+      float sr = sqrt(r), Om = 1.0 / (r * sr + a);
+      float ut = (r * sr + a) / (pow(r, 0.75) * sqrt(max(r * sr - 3.0 * sr + 2.0 * a, 1e-3)));
+      float g = 1.0 / (ut * max(1.0 - Om * lz, 0.05));            // Doppler + hấp dẫn + kéo lê hệ quy chiếu
+      float T = pow(r / max(ri, 4.0), -0.75) * pow(max(1.0 - sqrt(ri / r), 0.0), 0.25) / 0.488;
+      float ang = phi - uTime * 25.0 * Om;
+      vec2 q = vec2(cos(ang), sin(ang)) * (2.0 + r * 0.17);
+      float turb = 0.55 * vn(q * 2.2 + r * 0.95) + 0.3 * vn(q * 6.0 + r * 2.6) + 0.15 * vn(q * 15.0 + r * 6.5);
+      float Tobs = T * g;
+      vec3 warm = mix(mix(vec3(0.75, 0.13, 0.02), vec3(1.0, 0.55, 0.16), smoothstep(0.2, 0.7, Tobs)), vec3(1.0, 0.95, 0.88), smoothstep(0.7, 1.25, Tobs));
+      vec3 cool = mix(mix(vec3(0.35, 0.08, 0.7), vec3(0.2, 0.65, 1.0), smoothstep(0.2, 0.7, Tobs)), vec3(0.92, 0.97, 1.0), smoothstep(0.7, 1.25, Tobs));
+      float I = pow(g, 4.0) * T * T * (0.35 + 1.4 * turb) * (1.55 + flare * 1.4);
+      float al = smoothstep(ri, ri * 1.12, r) * (1.0 - smoothstep(15.0, 25.0, r)) * clamp(0.45 + turb * 0.75, 0.0, 0.96);
+      return vec4(mix(warm, cool, quasar) * I, al);
+    }
+    vec3 traceKerr(vec3 c, vec3 n, vec3 data, float aS, float noDisk, vec3 rd){
+      float M = 0.5 * data.x, a = -aS;
+      vec3 e1 = normalize(cross(n, abs(n.x) < 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0))), e2 = cross(n, e1);
+      vec3 o = uCamPos - c;
+      vec3 x = vec3(dot(o, e1), dot(o, e2), dot(o, n)) / M, d = vec3(dot(rd, e1), dot(rd, e2), dot(rd, n));
+      float R = 80.0, tca = -dot(x, d);
+      if (length(x) > R) x += d * (tca - sqrt(max(R * R - (dot(x, x) - tca * tca), 0.0)));
+      float r = ksR(x, a), D = r * r + a * a;
+      vec3 l = vec3((r * x.x + a * x.y) / D, (r * x.y - a * x.x) / D, x.z / r);
+      float f = 2.0 * r * r * r / (r * r * r * r + a * a * x.z * x.z), cl = dot(l, d), A = 1.0 - f * cl * cl;
+      vec3 p = d * (f * cl + sqrt(max(f * f * cl * cl + A * (1.0 + f), 0.0))) / A;
+      float rp = 1.0 + sqrt(1.0 - aS * aS), ri = kerrIsco(aS), trans = 1.0;
+      vec3 col = vec3(0.0), v = d; bool captured = false;
+      for (int i = 0; i < 240; i++) {
+        if (i >= uSteps) break;
+        r = ksR(x, a);
+        if (r < rp * 1.02) { captured = true; break; }
+        if (r > R * 1.001 && dot(x, v) > 0.0) break;
+        float h = clamp(0.09 * (r - 0.8 * rp), 0.02, 0.15 * r);
+        vec3 k1x, k1p, k2x, k2p;
+        ksDeriv(x, p, a, k1x, k1p);
+        ksDeriv(x + 0.5 * h * k1x, p + 0.5 * h * k1p, a, k2x, k2p);
+        vec3 xn = x + h * k2x; p += h * k2p; v = k2x;
+        if (noDisk < 0.5 && x.z * xn.z < 0.0 && trans > 0.02) {
+          vec3 q = mix(x, xn, x.z / (x.z - xn.z));
+          float rd2 = sqrt(max(dot(q.xy, q.xy) - a * a, 0.0));
+          if (rd2 > ri && rd2 < 25.0) {
+            vec4 dk = kerrDisk(rd2, atan(q.y, q.x), -(q.x * p.y - q.y * p.x), aS, ri, data.y, data.z);
+            col += trans * dk.a * dk.rgb; trans *= 1.0 - dk.a;
+          }
+        }
+        x = xn;
+        if (i == uSteps - 1 && length(x) < 8.0) captured = true;
+      }
+      if (!captured) {
+        vec3 dir = normalize(e1 * v.x + e2 * v.y + n * v.z);
+        vec3 pt = c + (e1 * x.x + e2 * x.y + n * x.z) * M;
+        col += trans * background(pt + dir * length(o) * 3.0, dir);
+      }
+      return col;
+    }
     void main(){
       vec4 vv = uInvProj * vec4(vUv * 2.0 - 1.0, 0.5, 1.0);
       vec3 rd = normalize((uCamWorld * vec4(normalize(vv.xyz / vv.w), 0.0)).xyz);
       vec3 c = vec3(0.0), n = vec3(0.0, 1.0, 0.0), data = vec3(1.0, 0.0, 0.0); float best = 1e20;
+      vec2 spin = vec2(0.0);
       for (int i = 0; i < 4; i++) {
         if (i >= uCount) break;
         vec3 oc = uCamPos - uBHPos[i]; float tca = -dot(oc, rd), rs = uBHData[i].x;
         if (tca < 0.0 && length(oc) > 40.0 * rs) continue;
         float score = length(oc + rd * tca) / rs;
-        if (score < best) { best = score; c = uBHPos[i]; n = normalize(uBHN[i]); data = uBHData[i]; }
+        if (score < best) { best = score; c = uBHPos[i]; n = normalize(uBHN[i]); data = uBHData[i]; spin = uBHSpin[i]; }
       }
       if (best > 1e19) { gl_FragColor = texture2D(tDiffuse, vUv); return; }
       float rs = data.x, R = 40.0 * rs;
@@ -86,6 +166,7 @@ const LensShader = {
         vec3 dir = normalize(rd - perp / b * (2.0 * rs / b));
         gl_FragColor = vec4(background(c + perp + dir * dist * 3.0, dir), 1.0); return;
       }
+      if (spin.x > 0.01) { gl_FragColor = vec4(traceKerr(c, n, data, spin.x, spin.y, rd), 1.0); return; }
       vec3 p = oc; if (dist > R) p += rd * (tca - sqrt(R * R - b * b));
       vec3 v = rd, hv = cross(p, v); float h2 = dot(hv, hv);
       vec3 col = vec3(0.0); float trans = 1.0; bool captured = false;
@@ -99,7 +180,7 @@ const LensShader = {
         v += -1.5 * rs * h2 * p / (r * r * r * r * r) * dt;
         vec3 pn = p + v * dt;
         float s0 = dot(p, n), s1 = dot(pn, n);
-        if (s0 * s1 < 0.0 && trans > 0.02) {
+        if (spin.y < 0.5 && s0 * s1 < 0.0 && trans > 0.02) {
           vec4 d = disk(mix(p, pn, s0 / (s0 - s1)), v, n, rs, data.y, data.z);
           col += trans * d.a * d.rgb; trans *= 1.0 - d.a;
         }

@@ -554,3 +554,25 @@
   #merger-stats { color: #7dd3fc; margin-bottom: 8px; }
   .mg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; text-align: left; margin-bottom: 8px; }
   .mg-grid input { width: 100%; }
+
+  /* đồ thị khoa học, sóng hấp dẫn, Kerr */
+  #sci-panel, #gw-panel { position: fixed; z-index: 22; display: none; background: rgba(8,13,26,0.95); border: 1px solid var(--border-strong); border-radius: 12px; padding: 10px 12px; font-size: 12px; }
+  #sci-panel.show, #gw-panel.show { display: block; }
+  #sci-head { display: flex; gap: 10px; align-items: center; cursor: move; justify-content: space-between; }
+  .sci-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
+  #sci-canvas { width: 100%; height: 300px; display: block; }
+  .sci-chip { background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border); border-radius: 10px; padding: 2px 8px; cursor: pointer; font-size: 11px; }
+  .sci-chip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+  .sci-chip.off { opacity: .4; }
+  #sci-note, #kerr-stats { color: var(--text-dim); font-size: 11px; line-height: 1.6; }
+  #gw-panel { right: 12px; bottom: 12px; width: min(540px, 94vw); text-align: center; }
+  #gw-wave { width: 100%; height: 80px; }
+  #kerr-a { width: 100%; }
+  #mw-info { display: none; position: fixed; right: 12px; bottom: 12px; z-index: 20; background: rgba(8,13,26,0.92); border: 1px solid var(--border-strong); border-radius: 10px; padding: 8px 12px; font-size: 12px; line-height: 1.6; }
+  .mw-label { position: absolute; transform: translate(8px, -50%); font-size: 11px; white-space: nowrap; background: rgba(8,13,26,0.85); border: 1px solid var(--border); border-radius: 8px; padding: 2px 7px; pointer-events: none; }
+  #library { flex-shrink: 0; }
+  #library > summary { display: flex; justify-content: space-between; list-style: none; cursor: pointer; width: 100%; }
+  #library > summary::-webkit-details-marker { display: none; }
+  #library > summary::after { content: "▸"; }
+  #library[open] > summary::after { content: "▾"; }
+  #library[open] > .preset-grid { margin-top: 8px; }
