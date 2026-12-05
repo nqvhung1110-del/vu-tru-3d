@@ -120,7 +120,7 @@ const LensShader = {
       float rp = 1.0 + sqrt(1.0 - aS * aS), ri = kerrIsco(aS), trans = 1.0;
       vec3 col = vec3(0.0), v = d; bool captured = false;
       for (int i = 0; i < 240; i++) {
-        if (i >= uSteps) break;
+        if (i >= max(uSteps, 200)) break;   // dưới 200 bước bóng đen Kerr sai rõ (tests/verify.js)
         r = ksR(x, a);
         if (r < rp * 1.02) { captured = true; break; }
         if (r > R * 1.001 && dot(x, v) > 0.0) break;
@@ -138,7 +138,7 @@ const LensShader = {
           }
         }
         x = xn;
-        if (i == uSteps - 1 && length(x) < 8.0) captured = true;
+        if (i == max(uSteps, 200) - 1 && length(x) < 8.0) captured = true;
       }
       if (!captured) {
         vec3 dir = normalize(e1 * v.x + e2 * v.y + n * v.z);

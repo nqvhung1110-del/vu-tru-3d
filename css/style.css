@@ -576,3 +576,5 @@
   #library > summary::after { content: "▸"; }
   #library[open] > summary::after { content: "▾"; }
   #library[open] > .preset-grid { margin-top: 8px; }
+  body.cine #left-panel, body.cine #right-panel, body.cine #impact-report { visibility: hidden; }
+  body.cine #labels-layer { visibility: hidden; }
