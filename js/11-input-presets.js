@@ -76,6 +76,12 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   } else if (interactionMode === 'place') {
     const pt = getSmartWorldPoint();
     const cfg = activeConfig();
+    // thiên hà lớn hơn hệ Mặt Trời cỡ trăm triệu lần: đặt vào cảnh có sao/hành tinh thì chuyển sang góc nhìn cỡ thiên hà
+    if (cfg.kind === 'galaxy' && bodies.some(b => b.kind !== 'galaxy')) {
+      loadScenario('milkyway'); document.getElementById('scenario-select').value = 'milkyway'; setInteractionMode('select');
+      showToast('🔭 Đã thu nhỏ ra cỡ thiên hà (Ngân Hà). Cả hệ Mặt Trời chỉ còn là một chấm.');
+      return;
+    }
     cfg.x = pt.x; cfg.y = pt.y; cfg.z = pt.z;
     if (cfg.__place === 'free' || cfg.__place === 'custom') {
       if (cfg.__place === 'custom') {

@@ -16,6 +16,17 @@
     if (on && isBH(big) && !isBH(small) && small.kind !== 'galaxy' && big.kind !== 'galaxy') { startInfall(small, big); return; }
     _rc(bi, bj);
   };
+  // đường xé do ứng suất Roche cũng dùng kéo dãn (trước đây xoá vật ngay kèm sóng nổ)
+  const compact = (b) => isBH(b) || b.kind === 'neutron' || b.kind === 'magnetar';
+  const _tp = isTidalPrimary;
+  isTidalPrimary = function (v, p) { return v._infall ? false : _tp(v, p); };
+  const _shred = shredPlanet;
+  shredPlanet = function (victim, mode, attractor) {
+    if (victim && victim._infall) return;
+    const on = $('chk-spaghetti') && $('chk-spaghetti').checked;
+    if (on && mode === 'tidal' && victim && attractor && compact(attractor)) { startInfall(victim, attractor); return; }
+    _shred(victim, mode, attractor);
+  };
   function startInfall(small, big) {
     const p0 = new THREE.Vector3().subVectors(small.pos, big.pos);
     if (p0.lengthSq() < 1e-6) p0.set(1, 0, 0);
