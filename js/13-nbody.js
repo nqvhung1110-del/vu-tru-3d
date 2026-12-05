@@ -106,7 +106,7 @@ function nbFindCollision() {
     const k = i * 3;
     for (let j = i + 1; j < n; j++) {
       if (gal[i] !== gal[j]) continue;
-      const l = j * 3, dx = x[l] - x[k], dy = x[l + 1] - x[k + 1], dz = x[l + 2] - x[k + 2], c = (rad[i] + rad[j]) * 0.85;
+      const l = j * 3, dx = x[l] - x[k], dy = x[l + 1] - x[k + 1], dz = x[l + 2] - x[k + 2], c = (rad[i] + rad[j]) * (rockyBody(list[i]) && rockyBody(list[j]) ? 1 : 0.85);   // đá: chạm tại đúng bề mặt để bắt được va sượt
       if (dx * dx + dy * dy + dz * dz < c * c && collisionCounts(list[i], list[j])) return [list[i], list[j]];
     }
   }
@@ -228,6 +228,7 @@ function stepPhysics(dt) {
 
   const adv = integrateNBody(dtSim, G, dt);
   updateDebris(dt, adv, G);
+  processDust(dt);
 
   // ---------- thủy triều Roche: chỉ tích lũy ứng suất & biến dạng; KHÔNG còn dịch vị trí giả ----------
   for (let i = bodies.length - 1; i >= 0; i--) {

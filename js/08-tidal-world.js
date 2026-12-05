@@ -155,7 +155,7 @@ function clearUniverse() {
   stopMerger();
   const rep_ = document.getElementById('impact-report'); if (rep_) rep_.classList.remove('show');
   while (bodies.length > 0) removeBody(bodies[0]);
-  debrisClear(); nbResetBaseline(true);
+  debrisClear(); dustClear(); nbResetBaseline(true);
   staticLines.forEach(l => { scene.remove(l); disposeObject(l); }); staticLines = [];
   shockwaves.forEach(s => { scene.remove(s.mesh); disposeObject(s.mesh); }); shockwaves = [];
   selectedBody = null; followTarget = null; cameraFlyGoal = null;

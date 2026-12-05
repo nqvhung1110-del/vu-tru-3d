@@ -79,7 +79,13 @@
   resolveImpact = function (big, small) {
     if (big._hit || small._hit) return;
     const axis = small.pos.clone().sub(big.pos); if (axis.lengthSq() < 1e-9) axis.set(1, 0, 0);
-    const h = { big, small, t: 0, from: axis.length(), axis: axis.normalize(), pins: [big.isPinned, small.isPinned] };
+    const geo = impactGeometry(big, small);
+    const h = { big, small, t: 0, from: axis.length(), axis: axis.normalize(), pins: [big.isPinned, small.isPinned], geo };
+    if (geo.sinT > 0.06 && geo.vhat) {                      // va xiên: đạn đi thẳng theo quỹ đạo tương đối tới điểm chạm sâu nhất
+      const b = Math.min(geo.b, geo.sum * 0.999);
+      h.ob = { rel0: geo.rel.clone(), pend: geo.perp.clone().multiplyScalar(geo.sinT > geo.bcrit ? b : Math.min(b, big.radius * 0.75)) };
+      h.axis = geo.perp.clone().multiplyScalar(b).addScaledVector(geo.vhat, -Math.sqrt(geo.sum * geo.sum - b * b)).normalize();
+    }
     big._hit = small._hit = true; big.isPinned = small.isPinned = true; small.parentBody = null;
     hits.push(h);
       };
@@ -99,7 +105,9 @@
       if (!bodies.includes(big) || !bodies.includes(small)) { hits.splice(hits.indexOf(h), 1); release(h); continue; }
       h.t += step;
       const u = Math.min(1, h.t / PRESS);
-      small.pos.copy(big.pos).addScaledVector(h.axis, h.from + (big.radius * 0.75 - h.from) * u); small.group.position.copy(small.pos);
+      if (h.ob) small.pos.copy(big.pos).add(h.ob.rel0.clone().lerp(h.ob.pend, u));
+      else small.pos.copy(big.pos).addScaledVector(h.axis, h.from + (big.radius * 0.75 - h.from) * u);
+      small.group.position.copy(small.pos);
       for (const [b, k] of [[small, 0.55], [big, 0.14]]) {          // dẹt theo trục va, phình ngang
         const s = b.radius / b.baseRadius;
         b.group.lookAt(b === small ? big.pos : small.pos);
@@ -112,7 +120,8 @@
       const before = new Set(bodies);
       const sw = spawnShockwave, sc = spawnDebrisCloud;      // bỏ vỏ cầu và đám hạt kiểu cũ
       spawnShockwave = spawnDebrisCloud = function () {};
-      try { _impact(big, small); } finally { spawnShockwave = sw; spawnDebrisCloud = sc; }
+      impactGeoOverride = h.geo;
+      try { _impact(big, small); } finally { impactGeoOverride = null; spawnShockwave = sw; spawnDebrisCloud = sc; }
       const left = bodies.includes(big) ? big : null;
       spawn(center, h.axis, left ? left.radius * 1.03 : R, left);
       for (const b of bodies) if (!before.has(b)) b.pos.y += (Math.random() - 0.5) * R;   // bớt cảm giác xếp vòng đều

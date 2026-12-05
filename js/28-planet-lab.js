@@ -1,0 +1,245 @@
+// ==================== XƯỞNG TẠO HÀNH TINH ====================
+// Chỉnh khối lượng, thành phần (sắt/đá/nước/khí H-He), tự quay, khoảng cách sao -> bán kính, độ dẹt, nhiệt độ, bề mặt.
+// Mô hình gần đúng (đã ghi rõ giả định, không phải mô phỏng cấu trúc bên trong):
+//  - Bán kính phần rắn: R/R⊕ = (1.07 − 0.21·cmf)·M^0.27 (khớp Zeng et al. 2016, tốt nhất 1–8 M⊕); nước trộn tuyến tính với 1.38·M^0.263.
+//  - Lớp khí H/He: R_khí = 2.06·M^-0.21·(f/5%)^0.59·F^0.044 R⊕ (Lopez & Fortney 2014, 1–20 M⊕), giảm tuyến tính khi f < 0.2%.
+//  - Độ dẹt: Radau–Darwin với hệ số quán tính C = 0.33 (đúng cho Trái Đất; sai số tăng khi dẹt > 10%).
+//  - Nhiệt độ: cùng công thức với bảng thông tin (2.725 + 255·F^0.25 + nhà kính); nhà kính nền 33 K, tăng theo phần khí.
+// <physics>
+function planetLabPhysics(p) {
+  const G = 6.674e-11, ME = 5.972e24, RE = 6371e3;
+  const w = p.water / 100, g = p.gas / 100, dry = Math.max(1e-6, 1 - w - g);
+  const cmf = Math.min(1, Math.max(0, p.iron / 100));                       // % phần rắn khô là lõi sắt
+  const wf = w / Math.max(1e-9, w + dry);                                    // tỉ lệ nước trong phần không phải khí
+  const rSolid = (1.07 - 0.21 * cmf) * Math.pow(p.mass, 0.27) * (1 - wf) + 1.38 * Math.pow(p.mass, 0.263) * wf;
+  let rEnv = 0;
+  if (g > 0) rEnv = 2.06 * Math.pow(p.mass, -0.21) * Math.pow(Math.max(g, 5e-4) / 0.05, 0.59) * Math.pow(Math.max(p.flux || 1, 1e-3), 0.044) * Math.min(1, g / 0.002);
+  const R = rSolid + rEnv, M = p.mass * ME, r = R * RE;
+  const omega = 2 * Math.PI / (p.hours * 3600);
+  const q = omega * omega * r * r * r / (G * M);                             // ly tâm / hấp dẫn ở xích đạo
+  const f = Math.min(0.45, 2.5 * q / (1 + 6.25 * Math.pow(1 - 1.5 * 0.33, 2)));
+  const vesc = Math.sqrt(2 * G * M / r) / 1000;
+  return { R, rSolid, rEnv, q, f, g: G * M / (r * r), vesc, rho: M / (4 / 3 * Math.PI * r * r * r) / 1000,
+    breakH: 2 * Math.PI * Math.sqrt(r * r * r / (G * M)) / 3600, rock: Math.max(0, (1 - cmf) * dry) * 100, ironPct: cmf * dry * 100,
+    holdsAtmo: vesc > 5, inFit: p.gas > 0 ? (p.mass >= 1 && p.mass <= 20 && p.gas <= 20) : (p.mass >= 0.5 && p.mass <= 10) };
+}
+function planetLabClimate(ph, p, flux) {
+  const gh = !ph.holdsAtmo ? 0 : 33 + 800 * Math.sqrt(Math.max(0, p.gas) / 20);      // 33 K = nhà kính Trái Đất (255 → 288 K)
+  const T = 2.725 + (flux > 0 ? 255 * Math.pow(flux, 0.25) : 0) + gh;
+  const water = p.water > 0 && ph.holdsAtmo;
+  const state = !water ? 'dry' : T < 273.15 ? 'ice' : T < 373.15 ? 'liquid' : 'steam';
+  return { gh, T, state };
+}
+// </physics>
+
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const RE_KM = 6371;
+  const P = { mass: 1, iron: 33, water: 0.02, gas: 0, hours: 24, ocean: 70, dist: 1, seed: 7 };
+  let panel, prevCv, prevCtx, dirty = false, texTimer = 0, counter = 0;
+
+  // ---------- bề mặt: nhiễu 3D trên mặt cầu => không có đường nối ----------
+  function makeNoise(seed) {
+    const S = (seed * 7919 + 13) | 0;
+    const h = (i, j, k) => { let n = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 2147483647 & 1274126177) ^ S; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+    const sm = (t) => t * t * (3 - 2 * t);
+    const n3 = (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), u = sm(x - i), v = sm(y - j), w = sm(z - k);
+      const a = (dj, dk) => { const p = h(i, j + dj, k + dk), q = h(i + 1, j + dj, k + dk); return p + (q - p) * u; };
+      const b0 = a(0, 0) + (a(1, 0) - a(0, 0)) * v, b1 = a(0, 1) + (a(1, 1) - a(0, 1)) * v; return b0 + (b1 - b0) * w; };
+    return (x, y, z, oct) => { let s = 0, a = 0.5, f = 1, t = 0; for (let o = 0; o < oct; o++) { s += a * n3(x * f, y * f, z * f); t += a; a *= 0.5; f *= 2.03; } return s / t; };
+  }
+  const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  function makeTexture(W, H, p, ph, cl) {
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d'), img = ctx.createImageData(W, H), fbm = makeNoise(p.seed), fb2 = makeNoise(p.seed + 101);
+    const cmf = p.iron / 100, hw = Math.min(W, 512), hh = hw >> 1, hm = new Float32Array(hw * hh);
+    for (let y = 0; y < hh; y++) { const lat = (0.5 - (y + 0.5) / hh) * Math.PI, cy = Math.cos(lat), sy = Math.sin(lat);   // bản đồ độ cao tính ở ≤512 rộng (nặng nhất)
+      for (let x = 0; x < hw; x++) { const lon = ((x + 0.5) / hw) * 2 * Math.PI, X = cy * Math.cos(lon), Z = cy * Math.sin(lon);
+        const base = fbm(X * 1.7 + 5, sy * 1.7, Z * 1.7, 5), ridge = 1 - Math.abs(fb2(X * 4, sy * 4, Z * 4, 4) * 2 - 1);
+        hm[y * hw + x] = base * 0.82 + ridge * 0.18; } }
+    let hs = hm;
+    if (hw !== W) { hs = new Float32Array(W * H); const sx = hw / W, sy2 = hh / H;                                      // phóng lên bằng nội suy song tuyến (chỉ làm mượt bờ)
+      for (let y = 0; y < H; y++) { const fy = Math.min(hh - 1.001, Math.max(0, (y + 0.5) * sy2 - 0.5)), y0 = fy | 0, ty = fy - y0;
+        for (let x = 0; x < W; x++) { let fx = (x + 0.5) * sx - 0.5; if (fx < 0) fx += hw; const x0 = fx | 0, x1 = (x0 + 1) % hw, tx = fx - x0;
+          const a = hm[y0 * hw + x0] + (hm[y0 * hw + x1] - hm[y0 * hw + x0]) * tx, b = hm[(y0 + 1) * hw + x0] + (hm[(y0 + 1) * hw + x1] - hm[(y0 + 1) * hw + x0]) * tx;
+          hs[y * W + x] = a + (b - a) * ty; } } }
+    const eff = cl.state === 'liquid' || cl.state === 'ice' ? Math.max(p.ocean, Math.min(100, p.water * 4)) / 100 : 0;
+    const samp = []; for (let i = 0; i < hs.length; i += 7) samp.push(hs[i]); samp.sort((a, b) => a - b);
+    const sea = eff <= 0 ? -1 : eff >= 1 ? 2 : samp[Math.min(samp.length - 1, Math.floor(eff * samp.length))];
+    const rust = [0.55, 0.27, 0.15], rockC = [0.42, 0.38, 0.32], grass = [0.16, 0.45, 0.17], dune = [0.7, 0.58, 0.36], snow = [0.96, 0.97, 1];
+    const haze = ph.rEnv > 0 ? [0.55, 0.68, 0.82] : null, hazeA = Math.min(0.9, p.gas / 6);
+    for (let y = 0; y < H; y++) { const lat = (0.5 - (y + 0.5) / H) * Math.PI, alat = Math.abs(lat);
+      for (let x = 0; x < W; x++) { const hgt = hs[y * W + x]; let c;
+        if (hgt < sea) { const d = Math.min(1, (sea - hgt) * 6);
+          c = cl.state === 'ice' ? mixc([0.86, 0.93, 0.98], [0.7, 0.82, 0.92], d) : mixc([0.16, 0.45, 0.72], [0.02, 0.1, 0.32], d);
+        } else { const e = sea < 0 ? hgt : Math.max(0, (hgt - sea) / Math.max(0.05, 1 - sea)), warm = cl.T > 300 ? 1 : 0;
+          const lowland = cl.state === 'liquid' && p.water > 0.005 ? mixc(grass, dune, Math.min(1, Math.max(0, (alat < 0.35 ? 0.3 : 0.05) + warm * 0.3 + e * 0.4))) : mixc(rockC, dune, 0.4);
+          c = mixc(lowland, rockC, Math.min(1, e * 1.6)); c = mixc(c, rust, Math.min(0.85, cmf * (cl.state === 'liquid' ? 0.3 : 0.9) + (cl.state === 'dry' ? 0.15 : 0)));
+          if (cl.state === 'ice') c = mixc(c, snow, 0.8);
+          else if (e > 0.72) c = mixc(c, snow, Math.min(1, (e - 0.72) * 5)); }
+        if (cl.T < 300 && cl.state !== 'steam' && alat > 1.15 - Math.min(0.3, (300 - cl.T) / 200)) c = mixc(c, snow, 0.92);
+        if (cl.state === 'steam') c = mixc(c, [0.9, 0.82, 0.62], 0.55);
+        if (haze) { const band = 0.5 + 0.5 * Math.sin(lat * 14 + hgt * 6); c = mixc(c, mixc(haze, [0.75, 0.8, 0.88], band), hazeA); }
+        const k = (y * W + x) * 4; img.data[k] = c[0] * 255; img.data[k + 1] = c[1] * 255; img.data[k + 2] = c[2] * 255; img.data[k + 3] = 255; } }
+    ctx.putImageData(img, 0, 0); return cv;
+  }
+
+  // ---------- chuỗi vật lý -> trạng thái ----------
+  function findStars() { return bodies.filter(b => b.kind === 'star' || b.kind === 'whitedwarf'); }
+  function mainStar() { let s = null; for (const b of findStars()) if (!s || b.solarMass > s.solarMass) s = b; return s; }
+  function fluxAtDist(dAU) { const st = mainStar(); return st ? (st.luminosity || 0.02) / (dAU * dAU) : 1 / (dAU * dAU); }
+  function fluxOf(body) { let f = 0; for (const o of findStars()) { const d = Math.max(0.05, body.pos.distanceTo(o.pos) / AU_UNITS); f += (o.luminosity || 0.02) / (d * d); } return f; }
+  function evaluate(p, flux) { const ph = planetLabPhysics(Object.assign({}, p, { flux })); return { ph, cl: planetLabClimate(ph, p, flux) }; }
+  function clampSpin(p, flux) { const ph = planetLabPhysics(Object.assign({}, p, { flux })); const lim = ph.breakH * 1.05; if (p.hours < lim) p.hours = +lim.toFixed(2); return ph; }
+
+  // ---------- áp lên thiên thể ----------
+  function colorsFor(p, ph, cl) {
+    if (ph.rEnv > 0 && p.gas > 2) return ['#7fb2d9', '#3b6a9a'];
+    return cl.state === 'liquid' ? ['#38bdf8', '#0284c7'] : cl.state === 'ice' ? ['#e0f2fe', '#7dd3fc'] : cl.state === 'steam' ? ['#facc15', '#a16207'] : ['#a8825a', '#6b4a2f'];
+  }
+  function applyVisual(b) {
+    const L = b.cfg.lab; if (!L) return;
+    const ud = b.group.userData, flux = fluxOf(b), { ph, cl } = evaluate(L, flux);
+    const cv = makeTexture(1024, 512, L, ph, cl), tex = new THREE.CanvasTexture(cv);
+    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    if (ud.labTex) ud.labTex.dispose();
+    ud.labTex = tex; setSurface(b, createPhotoMaterial(tex));
+    b.greenhouseK = cl.gh; b.cfg.greenhouseK = cl.gh;
+    SPIN_HOURS[b.name] = L.hours;
+    b.flat = 1 - ph.f; b.lab = { ph, cl };
+    if (ud.atmoMat) { const col = colorsFor(L, ph, cl)[0]; ud.atmoMat.uniforms.uColor.value.set(col); ud.atmoMat.uniforms.uIntensity.value = !ph.holdsAtmo ? 0 : 0.7 + Math.min(1.6, L.gas / 4); }
+    if (!ph.holdsAtmo && ud.atmoMat) { const am = b.group.children.find(m => m.material === ud.atmoMat); if (am) am.visible = false; }
+  }
+  const _add = addBody;
+  addBody = function (cfg) {
+    if (cfg && cfg.lab) { cfg.texStyle = 'rocky'; const L = cfg.lab; SPIN_HOURS[cfg.name] = L.hours; }
+    const b = _add(cfg);
+    if (b && cfg && cfg.lab) applyVisual(b);
+    return b;
+  };
+  const _upd = updateBodyPhysicalParams;
+  updateBodyPhysicalParams = function (body, m, customR = null, auto = true) {
+    if (body && body.cfg && body.cfg.lab && customR === null && auto) {      // sửa khối lượng ở bảng thông tin: giữ thành phần, tính lại bán kính/độ dẹt
+      const L = body.cfg.lab; L.mass = Math.max(1e-4, m * EARTH_PER_SUN);
+      const ph = clampSpin(L, fluxOf(body));
+      _upd(body, m, ph.R * RE_KM, false);
+      if (bodies.includes(body)) applyVisual(body);
+      return;
+    }
+    return _upd(body, m, customR, auto);
+  };
+  const _step = stepPhysics;
+  stepPhysics = function (dt) {                      // n-body đặt lại scale mỗi khung hình nên áp độ dẹt sau bước đó (không đè khi đang bị thủy triều kéo dãn)
+    _step(dt);
+    for (const b of bodies) if (b.flat && !(b.tidalStress > 0.01)) {
+      const mesh = b.group.userData.planetMesh; if (!mesh) continue;
+      for (const m of mesh.parent.children) if (m.isMesh && m !== b.hitMesh && !(b.group.userData.ringMat && m.geometry && m.geometry.type === 'RingGeometry')) m.scale.set(1, b.flat, 1);
+    }
+  };
+  const _remove = removeBody;
+  removeBody = function (b) { const t = b && b.group && b.group.userData.labTex; _remove(b); if (t) t.dispose(); };
+
+  // ---------- giao diện ----------
+  const css = document.createElement('style');
+  css.textContent = `
+  #plab { position: fixed; z-index: 30; left: 316px; top: var(--hud-offset, 90px); width: min(340px, 94vw); max-height: calc(100vh - var(--hud-offset, 90px) - 16px); overflow: auto; display: none;
+    background: rgba(8,13,26,0.96); border: 1px solid var(--border-strong, #334155); border-radius: 12px; padding: 10px 12px; font-size: 12px; color: #cbd5e1; }
+  #plab.show { display: block; }
+  @media (max-width: 760px) { #plab { left: 3vw; } }
+  #plab .ph { display: flex; justify-content: space-between; align-items: center; color: #7dd3fc; font-weight: 600; margin-bottom: 8px; }
+  #plab canvas { width: 100%; border-radius: 8px; display: block; background: #020617; }
+  #plab label { display: block; margin-top: 8px; } #plab label b { color: #e2e8f0; }
+  #plab input[type=range] { width: 100%; } #plab .dist { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+  #plab .dist input { width: 80px; background: #0b1220; color: #e2e8f0; border: 1px solid #334155; border-radius: 6px; padding: 3px 6px; }
+  #plab .st { margin-top: 8px; padding: 8px; background: rgba(2,6,16,.6); border-radius: 8px; line-height: 1.55; color: #94a3b8; } #plab .st b { color: #7dd3fc; font-weight: 500; }
+  #plab .st .warn { color: #fbbf24; } #plab .row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+  #plab button:disabled { opacity: .45; cursor: not-allowed; }`;
+  document.head.appendChild(css);
+
+  panel = document.createElement('div'); panel.id = 'plab';
+  panel.innerHTML = `<div class="ph"><span>🛠️ Xưởng tạo hành tinh</span><button class="btn" id="plab-x" style="padding:3px 8px">✕</button></div>
+    <canvas id="plab-prev" width="256" height="128"></canvas>
+    <button class="btn" id="plab-seed" style="width:100%;margin-top:6px">🎲 Bề mặt khác</button>
+    <label>Khối lượng: <b id="v-mass"></b><input type="range" id="s-mass" min="0" max="1000" step="1"></label>
+    <label>Lõi sắt (% phần rắn): <b id="v-iron"></b><input type="range" id="s-iron" min="0" max="100" step="1"></label>
+    <label>Nước (% khối lượng): <b id="v-water"></b><input type="range" id="s-water" min="0" max="60" step="0.01"></label>
+    <label>Khí H/He (% khối lượng): <b id="v-gas"></b><input type="range" id="s-gas" min="0" max="20" step="0.05"></label>
+    <label>Tự quay: <b id="v-hours"></b><input type="range" id="s-hours" min="0" max="1000" step="1"></label>
+    <label>Độ phủ đại dương (khi có nước lỏng): <b id="v-ocean"></b><input type="range" id="s-ocean" min="0" max="100" step="1"></label>
+    <div class="dist"><span>Cách sao (AU)</span><input type="number" id="s-dist" min="0.05" max="200" step="0.05"><span id="v-star" style="color:#64748b"></span></div>
+    <div class="st" id="plab-stats"></div>
+    <div class="row"><button class="btn btn-primary" id="plab-add">➕ Thêm vào vũ trụ</button><button class="btn" id="plab-apply" disabled>♻ Áp cho hành tinh đang chọn</button></div>`;
+  document.body.appendChild(panel);
+  prevCv = $('plab-prev'); prevCtx = prevCv.getContext('2d');
+
+  const btn = document.createElement('button'); btn.className = 'btn'; btn.id = 'btn-plab'; btn.style.cssText = 'width:100%;margin-top:8px'; btn.textContent = '🛠️ Xưởng tạo hành tinh';
+  const hint = $('mode-hint'); hint.parentNode.insertBefore(btn, hint.nextSibling);
+  btn.addEventListener('click', () => { panel.classList.toggle('show'); if (panel.classList.contains('show')) { syncDefaults(); refresh(true); } });
+  $('plab-x').addEventListener('click', () => panel.classList.remove('show'));
+
+  const massOf = (x) => 0.05 * Math.pow(10, x / 1000 * 3), massToX = (m) => Math.log10(m / 0.05) / 3 * 1000;
+  const hoursOf = (x) => Math.pow(10, x / 1000 * Math.log10(400)), hoursToX = (h) => Math.log10(Math.max(1, h)) / Math.log10(400) * 1000;
+  const fmt = (v, d = 2) => v.toFixed(d), SN = { dry: 'không có nước lỏng', ice: 'đóng băng', liquid: 'nước lỏng', steam: 'hơi nước (quá nóng)' };
+
+  function syncDefaults() {
+    $('s-mass').value = massToX(P.mass); $('s-iron').value = P.iron; $('s-water').value = P.water; $('s-gas').value = P.gas;
+    $('s-hours').value = hoursToX(P.hours); $('s-ocean').value = P.ocean; $('s-dist').value = P.dist;
+  }
+  function readInputs() {
+    P.mass = massOf(+$('s-mass').value); P.iron = +$('s-iron').value; P.water = +$('s-water').value; P.gas = +$('s-gas').value;
+    P.hours = +hoursOf(+$('s-hours').value).toPrecision(2); P.ocean = +$('s-ocean').value; P.dist = Math.max(0.05, +$('s-dist').value || 1);
+  }
+  function refresh(redrawNow) {
+    const flux = fluxAtDist(P.dist), ph0 = planetLabPhysics(Object.assign({}, P, { flux })), lim = ph0.breakH * 1.05, clamped = P.hours < lim;
+    if (clamped) { P.hours = +lim.toFixed(2); $('s-hours').value = hoursToX(P.hours); }
+    const { ph, cl } = evaluate(P, flux), st = mainStar();
+    $('v-mass').textContent = `${fmt(P.mass, P.mass < 1 ? 2 : 1)} M⊕`; $('v-iron').textContent = `${P.iron}%`; $('v-water').textContent = `${fmt(P.water)}%`;
+    $('v-gas').textContent = `${fmt(P.gas)}%`; $('v-hours').textContent = `${fmt(P.hours, 1)} giờ/vòng`; $('v-ocean').textContent = `${P.ocean}%`;
+    $('v-star').textContent = st ? `quanh ${st.name}` : '(chưa có sao: lấy 1 L☉)';
+    const dens = ph.rho, T = cl.T;
+    $('plab-stats').innerHTML = `Bán kính <b>${fmt(ph.R)} R⊕</b> (${Math.round(ph.R * RE_KM).toLocaleString('vi-VN')} km)${ph.rEnv > 0 ? ` · lớp khí +${fmt(ph.rEnv)}` : ''}<br>
+      Mật độ <b>${fmt(dens)} g/cm³</b> · trọng lực <b>${fmt(ph.g)} m/s²</b> · thoát <b>${fmt(ph.vesc, 1)} km/s</b><br>
+      Thành phần: sắt ${fmt(ph.ironPct, 1)}% · đá ${fmt(ph.rock, 1)}% · nước ${fmt(P.water)}% · khí ${fmt(P.gas)}%<br>
+      Độ dẹt <b>${fmt(ph.f * 100)}%</b> · giới hạn vỡ do quay <b>${fmt(ph.breakH)} giờ</b><br>
+      Nhiệt độ bề mặt <b>${Math.round(T)} K (${Math.round(T - 273.15)}°C)</b> · ${SN[cl.state]}${!ph.holdsAtmo ? ' · <span class="warn">v thoát &lt; 5 km/s: không giữ được khí quyển</span>' : ''}
+      ${clamped ? '<br><span class="warn">Tốc độ quay đã bị chặn ở 105% giới hạn vỡ.</span>' : ''}${!ph.inFit ? '<br><span class="warn">Ngoài miền mà công thức bán kính được kiểm chứng — chỉ mang tính minh họa.</span>' : ''}`;
+    const sel = selectedBody && selectedBody.cfg && selectedBody.cfg.lab; $('plab-apply').disabled = !sel;
+    dirty = true; if (redrawNow) drawPreview(); else { clearTimeout(texTimer); texTimer = setTimeout(drawPreview, 60); }
+  }
+  function drawPreview() {
+    if (!dirty) return; dirty = false;
+    const flux = fluxAtDist(P.dist), { ph, cl } = evaluate(P, flux);
+    prevCtx.drawImage(makeTexture(256, 128, P, ph, cl), 0, 0);
+  }
+  panel.addEventListener('input', (e) => { if (e.target.id && e.target.id.startsWith('s-')) { readInputs(); refresh(false); } });
+  $('plab-seed').addEventListener('click', () => { P.seed = (Math.random() * 1e6) | 0; refresh(true); });
+
+  function snapshot() { return { mass: P.mass, iron: P.iron, water: P.water, gas: P.gas, hours: P.hours, ocean: P.ocean, seed: P.seed }; }
+  $('plab-add').addEventListener('click', () => {
+    readInputs(); refresh(true);
+    const st = mainStar(), L = snapshot(), flux = fluxAtDist(P.dist), { ph, cl } = evaluate(P, flux), n = ++counter;
+    const ang = Math.random() * Math.PI * 2, base = st ? st.pos : new THREE.Vector3();
+    const pos = new THREE.Vector3(Math.cos(ang), 0, Math.sin(ang)).multiplyScalar(P.dist * AU_UNITS).add(base);
+    const vel = st ? computeCircularOrbitVelocity(pos, st) : new THREE.Vector3(), [c1, c2] = colorsFor(P, ph, cl);
+    const b = addBody({ name: `Hành Tinh Tự Tạo ${n}`, typeLabel: 'Hành tinh tự tạo', kind: 'planet', solarMass: P.mass / EARTH_PER_SUN, radiusKm: ph.R * RE_KM,
+      color: c1, secColor: c2, texStyle: 'rocky', greenhouseK: cl.gh, distStr: `${fmt(P.dist)} AU`, lab: L,
+      desc: `${fmt(P.mass)} M⊕, sắt ${fmt(ph.ironPct, 0)}%, đá ${fmt(ph.rock, 0)}%, nước ${fmt(P.water)}%, khí ${fmt(P.gas)}%, tự quay ${fmt(P.hours, 1)} giờ, độ dẹt ${fmt(ph.f * 100)}%.`,
+      x: pos.x, y: pos.y, z: pos.z, vx: vel.x, vy: vel.y, vz: vel.z });
+    selectBody(b); flyCameraToBody(b); showToast(`🛠️ Đã tạo ${b.name}: ${SN[cl.state]}, ${Math.round(cl.T)} K`);
+  });
+  $('plab-apply').addEventListener('click', () => {
+    const b = selectedBody; if (!b || !b.cfg || !b.cfg.lab) return;
+    readInputs(); const L = snapshot(); b.cfg.lab = L;
+    if (mainStar()) { const cur = b.pos.distanceTo(mainStar().pos) / AU_UNITS; if (Math.abs(cur - P.dist) / P.dist > 0.01) {
+      const st = mainStar(), dir = new THREE.Vector3().subVectors(b.pos, st.pos); if (dir.lengthSq() < 1e-9) dir.set(1, 0, 0);
+      b.pos.copy(st.pos).addScaledVector(dir.normalize(), P.dist * AU_UNITS); b.vel.copy(computeCircularOrbitVelocity(b.pos, st)); b.trailPoints.length = 0; } }
+    const ph = clampSpin(L, fluxOf(b)); b.cfg.radiusKm = ph.R * RE_KM;
+    updateBodyPhysicalParams(b, P.mass / EARTH_PER_SUN, ph.R * RE_KM, false);
+    applyVisual(b); b.desc = b.cfg.desc = `${fmt(L.mass)} M⊕, khí ${fmt(L.gas)}%, nước ${fmt(L.water)}%, tự quay ${fmt(L.hours, 1)} giờ, độ dẹt ${fmt(b.flat ? (1 - b.flat) * 100 : 0)}%.`;
+    syncInspectorInputs(b); showToast(`♻ Đã cập nhật ${b.name}`);
+  });
+  setInterval(() => { if (!panel.classList.contains('show')) return; const sel = !!(selectedBody && selectedBody.cfg && selectedBody.cfg.lab); if ($('plab-apply').disabled === sel) $('plab-apply').disabled = !sel; }, 400);
+
+  window.PLAB = { P, physics: planetLabPhysics, climate: planetLabClimate, evaluate, applyVisual, open: () => { panel.classList.add('show'); syncDefaults(); refresh(true); }, add: () => $('plab-add').click(), apply: () => $('plab-apply').click(), makeTexture };
+  syncDefaults();
+})();

@@ -55,6 +55,7 @@ function applyRealTexture(body) {
 
 // ==================== LƯU / TẢI VŨ TRỤ ====================
 function serializeUniverse() {
+  processDust(1e9);                                      // dồn bụi đĩa còn treo vào vật chủ trước khi lưu
   return { version: 1, scenario: currentScenario, time: elapsedSimSeconds, bodies: bodies.map(b => ({
     cfg: Object.assign({}, b.cfg, { name: b.name, typeLabel: b.typeLabel, kind: b.kind, solarMass: b.solarMass, radiusKm: b.radiusKm, luminosity: b.luminosity, baseTempK: b.baseTempK,
       ageYears: b.ageYears, isRedGiant: b.isRedGiant, giantExpansion: b.giantExpansion, giantFactor: b.giantExpansion, isPinned: b.isPinned, isRepulsor: b.isRepulsor, desc: b.desc, distStr: b.distStr, spin: b.spin,
