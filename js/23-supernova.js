@@ -69,9 +69,7 @@
       if (r.material.uniforms.uT.value > LIFE) { drop(r); remnants.splice(remnants.indexOf(r), 1); }
     }
   }
-  const _step = stepPhysics;
-  stepPhysics = function (dt) { _step(dt); update(dt); };
-  const _load = loadScenario;
-  loadScenario = function (name) { pending = []; remnants.forEach(drop); remnants = []; _load(name); };
+  HOOKS.step('supernova', update, 23);
+  HOOKS.load('supernova', { before() { pending = []; remnants.forEach(drop); remnants = []; } }, 23);
   window.SN = { get remnants() { return remnants; }, get pending() { return pending; } };
 })();

@@ -3,8 +3,11 @@
 // Tiêu chí Hills: nếu d nằm TRONG chân trời/bề mặt vật chủ thì vật bị nuốt nguyên khối, không bị xé.
 const UNIT_KM = KM_PER_AU / AU_UNITS;                 // 1 đơn vị cảnh ≈ 2,34 triệu km (nhất quán với G_PHYSICAL)
 function horizonKm(p) { return (p.kind === 'blackhole' || p.kind === 'quasar') ? calcSchwarzschildKm(p.solarMass) : p.radiusKm; }
+// Chỉ các vật này mới có thể làm "chủ thủy triều" (điều kiện cần của isTidalPrimary, không phụ thuộc nạn nhân): dùng để lọc 1 lần mỗi khung.
+function isTidalCandidate(p) { return p.kind === 'blackhole' || p.kind === 'quasar' || p.kind === 'neutron' || p.kind === 'magnetar' || (p.kind === 'planet' && p.solarMass > 40 / EARTH_PER_SUN); }
 function isTidalPrimary(victim, p) {
   if (p === victim || p.solarMass <= victim.solarMass * 1.1) return false;
+  if (HOOKS.tidalBlocked(victim, p)) return false;
   const compact = p.kind === 'blackhole' || p.kind === 'quasar' || p.kind === 'neutron' || p.kind === 'magnetar';
   const gasGiant = p.kind === 'planet' && p.solarMass > 40 / EARTH_PER_SUN && (victim.kind === 'planet' || victim.kind === 'moon');
   if (!compact && !gasGiant) return false;
@@ -92,6 +95,7 @@ function updateDebris(dt, adv, G) {
 }
 
 function shredPlanet(planet, mode = 'shatter', attractor = null) {
+  HOOKS.emit('before-change', 'xé/vỡ ' + (planet && planet.name), 'auto');
   if (!planet) return;
   const pos = planet.pos.clone();
   const vel = planet.vel.clone();
@@ -139,6 +143,7 @@ function disposeObject(root) {
 }
 
 function removeBody(body) {
+  HOOKS.emit('before-change', 'xóa ' + (body && body.name), 'user');
   const idx = bodies.indexOf(body);
   if (idx === -1) return;
   scene.remove(body.group);
@@ -175,7 +180,7 @@ function spawnDebrisCloud(pos, baseVel, count, colorList, speedSpread, lifeSec) 
 function addOrbitRing(radius) {
   const pts = [];
   for (let i = 0; i <= 144; i++) { const a = (i / 144) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * radius, 0, Math.sin(a) * radius)); }
-  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.14 }));
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.08 }));
   line.visible = document.getElementById('chk-orbits').checked;
   scene.add(line);
   staticLines.push(line);

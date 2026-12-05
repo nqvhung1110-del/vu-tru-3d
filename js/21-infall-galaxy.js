@@ -7,8 +7,7 @@
   // Trước đây collision được kiểm tra theo bán kính HIỂN THỊ của hố đen (≥ 4,8 đơn vị) nên vật bị nuốt trước khi thủy triều kịp tác dụng.
   // Giờ vật được kéo dãn dọc phương hướng tâm (tỉ lệ ×11), xoáy vào, rồi vỡ thành dòng mảnh vỡ rơi theo hấp dẫn thật (spawnTidalDebris),
   // khối lượng được cộng dần vào hố đen khi từng mảnh chạm chân trời.
-  const _cc = collisionCounts;
-  collisionCounts = function (a, b) { return (a._infall || b._infall) ? false : _cc(a, b); };
+  HOOKS.vetoCollide('infall', (a, b) => !!(a._infall || b._infall));
   const _rc = resolveCollision;
   resolveCollision = function (bi, bj) {
     const big = bi.solarMass >= bj.solarMass ? bi : bj, small = big === bi ? bj : bi;
@@ -18,8 +17,7 @@
   };
   // đường xé do ứng suất Roche cũng dùng kéo dãn (trước đây xoá vật ngay kèm sóng nổ)
   const compact = (b) => isBH(b) || b.kind === 'neutron' || b.kind === 'magnetar';
-  const _tp = isTidalPrimary;
-  isTidalPrimary = function (v, p) { return v._infall ? false : _tp(v, p); };
+  HOOKS.vetoTidal('infall', (v) => !!v._infall);
   const _shred = shredPlanet;
   shredPlanet = function (victim, mode, attractor) {
     if (victim && victim._infall) return;
@@ -121,10 +119,8 @@
   }
   $('chk-sun-free').addEventListener('change', (e) => { applySunFree(e.target.checked, true); showToast(e.target.checked ? '☀️ Mặt Trời tự do: bị hố đen/thiên hà kéo đi theo hấp dẫn thật' : '📌 Mặt Trời bị ghim đứng yên'); });
 
-  const _step = stepPhysics;
-  stepPhysics = function (dt) { _step(dt); updateInfalls(dt); };
-  const _load = loadScenario;
-  loadScenario = function (name) { _load(name); if (name !== 'merger' && name !== 'gwmerger' && $('chk-sun-free').checked) applySunFree(true, true); };
+  HOOKS.step('infall', updateInfalls, 21);
+  HOOKS.load('infall', { after(name) { if (name !== 'merger' && name !== 'gwmerger' && $('chk-sun-free').checked) applySunFree(true, true); } }, 21);
   if ($('chk-sun-free').checked) applySunFree(true, true);
 
   // animate() trước đây được gọi ở cuối 17-textures-save.js, trước khi các module sau nạp xong (gây lỗi 'simEpochMs is not defined' ở khung hình đầu)

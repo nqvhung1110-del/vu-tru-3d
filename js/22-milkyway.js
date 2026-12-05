@@ -88,18 +88,11 @@
     document.getElementById('mw-info').innerHTML = `<b>Ngân Hà</b> · t = ${mw.t.toFixed(0)} triệu năm<br>Mặt Trời: ${v.toFixed(0)} km/s · 1 vòng ≈ ${T.toFixed(0)} triệu năm<br>Hố đen · phần phình · đĩa · quầng vật chất tối (vô hình)<br>Tốc độ: ${MYR_PER_SEC} triệu năm/giây · Nhánh xoắn: mô hình sóng mật độ`;
   }
 
-  const _step = stepPhysics;
-  stepPhysics = function (dt) {
-    _step(dt);
+  HOOKS.step('milkyway', (dt) => {
     if (!mw) return;
     if (!isPaused) { mw.t += Math.min(dt, 0.05) * MYR_PER_SEC; place(); }
     drawLabels(); info();
-  };
-  const _load = loadScenario;
-  loadScenario = function (name) {
-    stop();
-    _load(name);
-    if (name === 'milkyway') start();
-  };
+  }, 22);
+  HOOKS.load('milkyway', { before() { stop(); }, after(name) { if (name === 'milkyway') start(); } }, 22);
   window.MW = { vc, get state() { return mw; } };
 })();

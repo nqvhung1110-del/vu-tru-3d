@@ -98,13 +98,11 @@ function setRealScale(on) {
 }
 
 // giữ tỉ lệ thật khi tạo vật thể mới / đổi kịch bản
-const _loadScenarioBase = loadScenario;
-loadScenario = function (name) {
-  _loadScenarioBase(name);
+HOOKS.load('realism', { after(name) {
   simEpochMs = Date.UTC(2026, 0, 1);
   if (name === 'solar') applyJplEpoch(jplDateMs);
   if (realScale) setRealScale(true);
-};
+} }, 18);
 
 (function initRealismUI() {
   const inp = document.getElementById('jpl-date');

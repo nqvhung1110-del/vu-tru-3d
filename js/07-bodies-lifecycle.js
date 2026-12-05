@@ -1,5 +1,6 @@
 // ==================== THÊM & TIẾN HÓA THIÊN THỂ ====================
 function addBody(cfg) {
+  HOOKS.emit('before-change', 'thêm thiên thể', 'user');
   const solarMass = cfg.solarMass !== undefined ? cfg.solarMass : 1;
   const radiusKm = cfg.radiusKm !== undefined
     ? cfg.radiusKm
@@ -85,6 +86,7 @@ function addBody(cfg) {
 }
 
 function updateBodyPhysicalParams(body, newSolarMass, customRadiusKm = null, autoScaleRadius = true) {
+  HOOKS.emit('before-change', 'sửa thông số ' + (body && body.name), 'user');
   body.solarMass = Math.max(1e-9, newSolarMass);
 
   // Giới hạn Chandrasekhar (1.44 M☉) cho Sao Lùn Trắng -> Nổ Siêu tân tinh loại Ia!
@@ -174,6 +176,7 @@ function enterRedGiantPhase(star) {
 // - 8 <= M < 20 M☉ -> Siêu Tân Tinh + SAO NEUTRON (Pulsar)
 // - M >= 20 M☉ -> Siêu Tân Tinh + HỐ ĐEN (Black Hole)
 function endStarLifecycle(star) {
+  HOOKS.emit('before-change', 'sao kết thúc vòng đời', 'auto');
   if (!star) return;
   const pos = star.pos.clone();
   const vel = star.vel.clone();

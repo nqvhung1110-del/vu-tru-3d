@@ -89,10 +89,8 @@
     big._hit = small._hit = true; big.isPinned = small.isPinned = true; small.parentBody = null;
     hits.push(h);
       };
-  const _cc = collisionCounts;
-  collisionCounts = function (a, b) { return (a._hit || b._hit) ? false : _cc(a, b); };
-  const _tp = isTidalPrimary;
-  isTidalPrimary = function (v, p) { return v._hit ? false : _tp(v, p); };
+  HOOKS.vetoCollide('impact', (a, b) => !!(a._hit || b._hit));
+  HOOKS.vetoTidal('impact', (v) => !!v._hit);
 
   function release(h) {
     for (const [b, pin] of [[h.big, h.pins[0]], [h.small, h.pins[1]]]) { delete b._hit; b.isPinned = pin; b.group.scale.setScalar(b.radius / b.baseRadius); }
@@ -134,9 +132,7 @@
       if (f.uT.value > LIFE) { drop(f); fx.splice(fx.indexOf(f), 1); }
     }
   }
-  const _step = stepPhysics;
-  stepPhysics = function (dt) { _step(dt); update(dt); };
-  const _load = loadScenario;
-  loadScenario = function (name) { hits = []; fx.forEach(drop); fx = []; _load(name); };
+  HOOKS.step('impact', update, 24);
+  HOOKS.load('impact', { before() { hits = []; fx.forEach(drop); fx = []; } }, 24);
   window.IMPACT = { get hits() { return hits; }, get fx() { return fx; } };
 })();

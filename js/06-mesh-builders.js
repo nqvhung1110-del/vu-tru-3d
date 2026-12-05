@@ -271,6 +271,11 @@ function buildCelestialMesh(cfg) {
     group.add(starMesh);
     group.userData.starMesh = starMesh;
     group.userData.starMat = starMat;
+    if (!isWD) {
+      const fm = createStarFlareMaterial(cfg.color || '#fbbf24'); animatedShaders.push(fm);
+      fm.uniforms.uColor = starMat.uniforms.uColor;                    // đổi màu theo nhiệt độ cùng bề mặt
+      group.add(new THREE.Mesh(new THREE.PlaneGeometry(r * 3.2, r * 3.2), fm));
+    }
 
     const coronaColor = isWD ? '#bae6fd' : (isRG ? '#ea580c' : (cfg.color || '#fbbf24'));
     const coronaMat = createBackSideGlowMaterial(coronaColor, isWD ? 2.8 : 3.3, isWD ? 1.35 : 1.25);

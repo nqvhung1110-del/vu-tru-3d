@@ -287,10 +287,8 @@ const SCI = (function () {
   }
 
   // móc vào vòng mô phỏng và đổi kịch bản
-  const _stepBase = stepPhysics;
-  stepPhysics = function (dt) { _stepBase(dt); sample(); };
-  const _loadBase = loadScenario;
-  loadScenario = function (name) { _loadBase(name); clearData(); ui.hidden.clear(); ui.ref = 'auto'; const l = $('sci-legend'); if (l) l._sig = ''; if (ui.open) render(); };
+  HOOKS.step('charts', sample, 19);
+  HOOKS.load('charts', { after(name) { clearData(); ui.hidden.clear(); ui.ref = 'auto'; const l = $('sci-legend'); if (l) l._sig = ''; if (ui.open) render(); } }, 19);
   init();
   return { clear: clearData, sample, addProvider: (p) => providers.push(p), exportCSV, setOpen, _store: store };
 })();

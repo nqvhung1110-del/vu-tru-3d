@@ -63,7 +63,7 @@ const spacetimeMesh = (function createSpacetimeFabric() {
         float stress = clamp(abs(vCurvature) / 22.0, 0.0, 1.0);
         vec3 baseColor = vec3(0.14, 0.44, 0.85);
         vec3 wellColor = vCurvature >= 0.0 ? vec3(0.7, 0.92, 1.0) : vec3(0.82, 0.45, 1.0);
-        gl_FragColor = vec4(mix(baseColor, wellColor, stress), grid * radialFade * (0.26 + stress * 0.52));
+        gl_FragColor = vec4(mix(baseColor, wellColor, stress), grid * radialFade * (0.13 + stress * 0.5));
       }
     `
   });

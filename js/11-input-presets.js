@@ -22,11 +22,26 @@ function getSmartWorldPoint() {
 }
 
 function startDraggingBody(body) {
+  HOOKS.emit('before-change', 'kéo ' + (body && body.name), 'user');
   draggedBody = body; body.isBeingDragged = true; body.isPinned = false; body.parentBody = null;
   controls.enabled = false; selectBody(body);
-  const camDir = new THREE.Vector3(); camera.getWorldDirection(camDir);
-  dragPlane.setFromNormalAndCoplanarPoint(camDir.negate(), body.pos);
-  showToast(`✋ Đang kéo: ${body.name}`);
+  showToast(`✋ Đang kéo: ${body.name} (giữ Shift để nâng/hạ)`);
+}
+
+// Kéo thường: bám mặt phẳng quỹ đạo (ngang, qua vật nặng nhất). Giữ Shift: chỉ đổi độ cao.
+function dragPoint(body, vertical) {
+  const pt = new THREE.Vector3();
+  if (vertical) {
+    const n = new THREE.Vector3(); camera.getWorldDirection(n); n.y = 0;
+    if (n.lengthSq() < 1e-4) return null;                       // nhìn thẳng từ trên xuống: không xác định được độ cao
+    dragPlane.setFromNormalAndCoplanarPoint(n.normalize(), body.pos);
+    return raycaster.ray.intersectPlane(dragPlane, pt) ? new THREE.Vector3(body.pos.x, pt.y, body.pos.z) : null;
+  }
+  let main = null;
+  for (const b of bodies) if (b !== body && (b.kind === 'galaxy') === (body.kind === 'galaxy') && (!main || b.solarMass > main.solarMass)) main = b;
+  dragPlane.set(new THREE.Vector3(0, 1, 0), -(main ? main.pos.y : 0));
+  if (!raycaster.ray.intersectPlane(dragPlane, pt)) return null;
+  return pt.distanceTo(camera.position) < 8000 ? pt : null;     // camera gần ngang mặt phẳng: bỏ qua điểm quá xa
 }
 
 function victimProbe(cfg) {
@@ -132,8 +147,8 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 window.addEventListener('pointermove', (e) => {
   if (draggedBody) {
     updateMouseNDC(e.clientX, e.clientY);
-    const pt = new THREE.Vector3();
-    if (raycaster.ray.intersectPlane(dragPlane, pt)) {
+    const pt = dragPoint(draggedBody, e.shiftKey);
+    if (pt) {
       draggedBody.pos.copy(pt); draggedBody.group.position.copy(pt);
       draggedBody.vel.set(0, 0, 0); draggedBody.trailPoints = [];
     }

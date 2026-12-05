@@ -54,15 +54,21 @@ function applyRealTexture(body) {
 }
 
 // ==================== LƯU / TẢI VŨ TRỤ ====================
-function serializeUniverse() {
-  processDust(1e9);                                      // dồn bụi đĩa còn treo vào vật chủ trước khi lưu
-  return { version: 1, scenario: currentScenario, time: elapsedSimSeconds, bodies: bodies.map(b => ({
+function serializeUniverse(keepState) {   // keepState=true: bản chụp KHÔNG đổi mô phỏng (dùng cho Hoàn tác / tự lưu)
+  if (!keepState) processDust(1e9);                      // dồn bụi đĩa còn treo vào vật chủ trước khi lưu
+  const data = { version: 1, scenario: currentScenario, time: elapsedSimSeconds, bodies: bodies.map(b => ({
     cfg: Object.assign({}, b.cfg, { name: b.name, typeLabel: b.typeLabel, kind: b.kind, solarMass: b.solarMass, radiusKm: b.radiusKm, luminosity: b.luminosity, baseTempK: b.baseTempK,
       ageYears: b.ageYears, isRedGiant: b.isRedGiant, giantExpansion: b.giantExpansion, giantFactor: b.giantExpansion, isPinned: b.isPinned, isRepulsor: b.isRepulsor, desc: b.desc, distStr: b.distStr, spin: b.spin,
       x: b.pos.x, y: b.pos.y, z: b.pos.z, vx: b.vel.x, vy: b.vel.y, vz: b.vel.z, parentBody: null, orbitRadius: b.orbitRadius, orbitAngle: b.orbitAngle }),
     parent: b.parentBody ? bodies.indexOf(b.parentBody) : -1 })) };
+  if (keepState) for (const d of dustLedger) {            // chụp mà không phá: cộng bụi đang treo vào vật chủ TRONG BẢN CHỤP
+    const t = bodies.includes(d.target) ? d.target : bodies.filter(rockyBody).sort((a, b) => a.pos.distanceToSquared(d.target.pos) - b.pos.distanceToSquared(d.target.pos))[0];
+    if (t) data.bodies[bodies.indexOf(t)].cfg.solarMass += d.mass;
+  }
+  return data;
 }
 function restoreUniverse(data) {
+  HOOKS.emit('before-change', 'tải vũ trụ', 'force');
   if (!data || data.version !== 1 || !Array.isArray(data.bodies) || !data.bodies.every(e => e && e.cfg && typeof e.cfg.kind === 'string' && isFinite(e.cfg.solarMass) && isFinite(e.cfg.radiusKm))) throw new Error('bad file');
   clearUniverse();
   currentScenario = String(data.scenario || 'solar'); elapsedSimSeconds = Number(data.time) || 0;

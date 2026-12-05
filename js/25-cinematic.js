@@ -65,9 +65,7 @@
       if (shot.t > SHOT) shot = null;
     }
   }
-  const _step = stepPhysics;
-  stepPhysics = function (dt) { _step(dt); update(dt); };
-  const _load = loadScenario;
-  loadScenario = function (name) { cancel(); waves.filter(w => !w.pending).forEach(drop); waves = []; _load(name); };
+  HOOKS.step('cinematic', update, 25);
+  HOOKS.load('cinematic', { before() { cancel(); waves.filter(w => !w.pending).forEach(drop); waves = []; } }, 25);
   window.CINE = { get shot() { return shot; }, get waves() { return waves; } };
 })();

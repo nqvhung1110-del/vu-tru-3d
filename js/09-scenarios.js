@@ -1,5 +1,7 @@
 // ==================== 6 KỊCH BẢN VŨ TRỤ ====================
-function loadScenario(name) {
+// Các module khác đăng ký việc dọn/khởi tạo theo cảnh qua HOOKS.load (js/00-hooks.js), không bọc hàm này nữa.
+function loadScenario(name) { HOOKS.runLoad(name, loadScenarioCore); }
+function loadScenarioCore(name) {
   clearUniverse();
   currentScenario = name;
   elapsedSimSeconds = 0;

@@ -125,17 +125,14 @@
       c.holder.quaternion.setFromAxisAngle(c.spin, u * c.w);
     }
   }
-  const _step = stepPhysics;
-  stepPhysics = function (dt) {
-    _step(dt);
+  HOOKS.step('shatter', () => {
     for (const f of IMPACT.fx) if (!f.broke) { f.broke = true; if (lastQ >= 1) create(f); }
     for (const b of breaks.slice()) {
       if (!IMPACT.fx.includes(b.f) || b.f.uT.value > LIFE) { drop(b); breaks.splice(breaks.indexOf(b), 1); continue; }
       place(b);
       if (b.f.uT.value > 7) b.hidden.forEach(x => { x.group.visible = true; });
     }
-  };
-  const _load = loadScenario;
-  loadScenario = function (name) { breaks.forEach(drop); breaks = []; _load(name); };
+  }, 27);
+  HOOKS.load('shatter', { before() { breaks.forEach(drop); breaks = []; } }, 27);
   window.SHATTER = { get breaks() { return breaks; }, get lastQ() { return lastQ; } };
 })();

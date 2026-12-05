@@ -71,16 +71,13 @@
       m.instanceMatrix.needsUpdate = true;
     }
   }
-  const _step = stepPhysics;
-  stepPhysics = function (dt) {
-    _step(dt);
+  HOOKS.step('rocks', () => {
     for (const f of IMPACT.fx) if (!f.rocks) { f.rocks = true; create(f); }
     for (const s of sets.slice()) {
       if (!IMPACT.fx.includes(s.f)) { drop(s); sets.splice(sets.indexOf(s), 1); continue; }
       place(s);
     }
-  };
-  const _load = loadScenario;
-  loadScenario = function (name) { sets.forEach(drop); sets = []; _load(name); };
+  }, 26);
+  HOOKS.load('rocks', { before() { sets.forEach(drop); sets = []; } }, 26);
   window.ROCKS = { get sets() { return sets; } };
 })();

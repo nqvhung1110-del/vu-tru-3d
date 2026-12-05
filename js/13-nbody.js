@@ -32,6 +32,8 @@ function nbGather(G) {
   nb.sig = n + '|' + msum.toPrecision(10) + '|' + nPin + '|' + nDrag + '|' + nRep + '|' + G.toExponential(5);
 }
 function nbAccel(G) {
+  if (nb.n >= NB_TREE_MIN && nb.conservative) { nb.tree = true; return nbAccelTree(G); }   // hàng nghìn vật: Barnes–Hut (xấp xỉ, js/13a)
+  nb.tree = false;
   const { n, x, m, a, dyn, rep, gal } = nb;
   a.fill(0, 0, n * 3);
   for (let i = 0; i < n; i++) {
@@ -47,6 +49,7 @@ function nbAccel(G) {
   }
 }
 function nbTimestep(G) {
+  if (nb.n >= NB_FAST_MIN) return nbTimestepFast(G);   // cùng kết quả, cắt tỉa theo trục x (js/13a)
   const { n, x, v, m, dyn, gal } = nb; let t2min = Infinity;
   for (let i = 0; i < n; i++) {
     const k = i * 3;
@@ -101,6 +104,7 @@ function nbSampleEnergy(G, dtReal) {
   nb.hist.push(err); if (nb.hist.length > 240) nb.hist.shift();
 }
 function nbFindCollision() {
+  if (nb.n >= NB_FAST_MIN) return nbFindCollisionFast();   // cùng kết quả, quét theo trục x (js/13a)
   const { n, x, rad, gal } = nb, list = nb.list;
   for (let i = 0; i < n; i++) {
     const k = i * 3;
@@ -129,11 +133,13 @@ function updateRails(adv, G) {                    // vệ tinh "đi trên ray" q
 // ---------- va chạm ----------
 function rockyBody(x) { return (x.kind === 'planet' || x.kind === 'moon') && x.solarMass < 20 / EARTH_PER_SUN; }
 function collisionCounts(bi, bj) {
+  if (HOOKS.collideBlocked(bi, bj)) return false;
   if (bi.isBeingDragged || bj.isBeingDragged) return false;
   if (rockyBody(bi) && rockyBody(bj) && (bi.coolDown > 0 || bj.coolDown > 0)) return false;
   return true;
 }
 function resolveCollision(bi, bj) {
+  HOOKS.emit('before-change', 'va chạm ' + bi.name + ' × ' + bj.name, 'auto');
   const big = bi.solarMass >= bj.solarMass ? bi : bj, small = big === bi ? bj : bi;
   if (bi.kind === 'star' && bj.kind === 'star') { big.solarMass += small.solarMass; removeBody(small); endStarLifecycle(big); return; }
   if (rockyBody(bi) && rockyBody(bj)) { resolveImpact(big, small); return; }
@@ -187,7 +193,9 @@ function integrateNBody(dtSim, G, dtReal) {
   return adv;
 }
 
-function stepPhysics(dt) {
+// Vòng mô phỏng thật. Các module khác KHÔNG bọc hàm này nữa mà đăng ký qua HOOKS.step (js/00-hooks.js).
+function stepPhysics(dt) { HOOKS.runStep(dt, stepPhysicsCore); }
+function stepPhysicsCore(dt) {
   if (isPaused) return;
   const dtSim = dt * timeSpeed;
   for (const b of bodies) if (b.coolDown > 0) b.coolDown -= dt;
@@ -231,6 +239,7 @@ function stepPhysics(dt) {
   processDust(dt);
 
   // ---------- thủy triều Roche: chỉ tích lũy ứng suất & biến dạng; KHÔNG còn dịch vị trí giả ----------
+  const tidalPrims = allowRoche ? bodies.filter(isTidalCandidate) : [];   // lọc 1 lần: tránh O(n²) lời gọi isTidalPrimary
   for (let i = bodies.length - 1; i >= 0; i--) {
     const b = bodies[i];
     const isNS = b.kind === 'neutron' || b.kind === 'magnetar';
@@ -238,7 +247,7 @@ function stepPhysics(dt) {
 
     let maxStressRate = 0, dominantAttractor = null;
     if (allowRoche && !b.isBeingDragged) {
-      for (const other of bodies) {
+      for (const other of tidalPrims) {
         if (!isTidalPrimary(b, other)) continue;
         const rd = rocheUnits(b, other);
         if (rd <= 0) continue;

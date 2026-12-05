@@ -188,19 +188,17 @@
   }
   $('gw-restart').addEventListener('click', () => { if (gw) startGW(); });
 
-  const _stepBase = stepPhysics;
-  stepPhysics = function (dt) { _stepBase(dt); if (gw) updateGW(dt); };
-  const _cc = collisionCounts;
-  collisionCounts = function (a, b) { return (a._gw || b._gw) ? false : _cc(a, b); };
-  const _loadBase = loadScenario;
-  loadScenario = function (name) {
-    stopGW();
-    if (name === 'gwmerger') { _loadBase(name); currentScenario = name; startGW(); return; }
-    _loadBase(name);
-    // spin mặc định theo thông tin thiên văn cho các kịch bản có sẵn
-    for (const b of bodies) if (b.kind === 'blackhole' || b.kind === 'quasar') b.spin = spinFor(b.name);
-    if (selectedBody) refreshKerrBox(selectedBody);
-  };
+  HOOKS.step('kerr-gw', (dt) => { if (gw) updateGW(dt); }, 20);
+  HOOKS.vetoCollide('kerr-gw', (a, b) => !!(a._gw || b._gw));
+  HOOKS.load('kerr-gw', {
+    before() { stopGW(); },
+    after(name) {
+      if (name === 'gwmerger') { currentScenario = name; startGW(); return; }
+      // spin mặc định theo thông tin thiên văn cho các kịch bản có sẵn
+      for (const b of bodies) if (b.kind === 'blackhole' || b.kind === 'quasar') b.spin = spinFor(b.name);
+      if (selectedBody) refreshKerrBox(selectedBody);
+    }
+  }, 20);
   SCI.addProvider({
     active: () => !!gw, time: () => gw.tM * prm.Mt * TSUN,
     samples: () => {

@@ -35,7 +35,7 @@ function planetLabClimate(ph, p, flux) {
 (function () {
   const $ = (id) => document.getElementById(id);
   const RE_KM = 6371;
-  const P = { mass: 1, iron: 33, water: 0.02, gas: 0, hours: 24, ocean: 70, dist: 1, seed: 7 };
+  const P = { rings: false, mass: 1, iron: 33, water: 0.02, gas: 0, hours: 24, ocean: 70, dist: 1, seed: 7 };
   let panel, prevCv, prevCtx, dirty = false, texTimer = 0, counter = 0;
 
   // ---------- bề mặt: nhiễu 3D trên mặt cầu => không có đường nối ----------
@@ -55,8 +55,24 @@ function planetLabClimate(ph, p, flux) {
     const cmf = p.iron / 100, hw = Math.min(W, 512), hh = hw >> 1, hm = new Float32Array(hw * hh);
     for (let y = 0; y < hh; y++) { const lat = (0.5 - (y + 0.5) / hh) * Math.PI, cy = Math.cos(lat), sy = Math.sin(lat);   // bản đồ độ cao tính ở ≤512 rộng (nặng nhất)
       for (let x = 0; x < hw; x++) { const lon = ((x + 0.5) / hw) * 2 * Math.PI, X = cy * Math.cos(lon), Z = cy * Math.sin(lon);
-        const base = fbm(X * 1.7 + 5, sy * 1.7, Z * 1.7, 5), ridge = 1 - Math.abs(fb2(X * 4, sy * 4, Z * 4, 4) * 2 - 1);
+        const wx = fb2(X * 2.3 + 9, sy * 2.3, Z * 2.3, 3) - 0.5, wy = fb2(X * 2.3, sy * 2.3 + 9, Z * 2.3, 3) - 0.5;   // bóp méo miền: bờ biển, dãy núi bớt tròn đều
+        const base = fbm((X + wx * 0.7) * 1.7 + 5, (sy + wy * 0.7) * 1.7, Z * 1.7, 7), ridge = 1 - Math.abs(fb2(X * 4, sy * 4, Z * 4, 4) * 2 - 1);
         hm[y * hw + x] = base * 0.82 + ridge * 0.18; } }
+    const gasWorld = ph.rEnv > 0 && p.gas > 2, alb = new Float32Array(hw * hh);
+    if (!gasWorld && (!ph.holdsAtmo || cl.state === 'dry')) {  // miệng hố: nhiều khi không có khí quyển/nước
+      let s = (p.seed * 48271 + 7) >>> 0; const rnd = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+      const count = ph.holdsAtmo ? 90 : 420;
+      for (let n = 0; n < count; n++) {
+        const cy0 = 2 * rnd() - 1, la = Math.asin(cy0), lo = rnd() * 2 * Math.PI, rad = 0.012 + Math.pow(rnd(), 4) * 0.2, depth = 0.02 + rad * 0.45;
+        const cx = Math.cos(la) * Math.cos(lo), cz = Math.cos(la) * Math.sin(lo), reach = rad * 1.5;
+        const y0 = Math.max(0, Math.floor((0.5 - (la + reach) / Math.PI) * hh)), y1 = Math.min(hh - 1, Math.ceil((0.5 - (la - reach) / Math.PI) * hh));
+        for (let y = y0; y <= y1; y++) { const lat = (0.5 - (y + 0.5) / hh) * Math.PI, c = Math.cos(lat), sy = Math.sin(lat);
+          const half = Math.abs(la) + reach > 1.45 ? hw >> 1 : Math.ceil(reach / Math.max(0.1, c) / (2 * Math.PI) * hw), mid = Math.floor(lo / (2 * Math.PI) * hw);
+          for (let k = -half; k <= half; k++) { const x = ((mid + k) % hw + hw) % hw, lon = ((x + 0.5) / hw) * 2 * Math.PI;
+            const d = Math.hypot(c * Math.cos(lon) - cx, sy - cy0, c * Math.sin(lon) - cz) / rad;
+            if (d < 1.5) { hm[y * hw + x] += d < 1 ? depth * (d * d - 0.7) : depth * 0.3 * (1.5 - d) * 2;
+              alb[y * hw + x] += (d < 0.75 ? -0.07 : d < 1.2 ? 0.16 * (1 - Math.abs(d - 1) * 4) : 0.03) * (rad > 0.07 ? 1 : 0.7); } } } }
+    }
     let hs = hm;
     if (hw !== W) { hs = new Float32Array(W * H); const sx = hw / W, sy2 = hh / H;                                      // phóng lên bằng nội suy song tuyến (chỉ làm mượt bờ)
       for (let y = 0; y < H; y++) { const fy = Math.min(hh - 1.001, Math.max(0, (y + 0.5) * sy2 - 0.5)), y0 = fy | 0, ty = fy - y0;
@@ -68,6 +84,9 @@ function planetLabClimate(ph, p, flux) {
     const sea = eff <= 0 ? -1 : eff >= 1 ? 2 : samp[Math.min(samp.length - 1, Math.floor(eff * samp.length))];
     const rust = [0.55, 0.27, 0.15], rockC = [0.42, 0.38, 0.32], grass = [0.16, 0.45, 0.17], dune = [0.7, 0.58, 0.36], snow = [0.96, 0.97, 1];
     const haze = ph.rEnv > 0 ? [0.55, 0.68, 0.82] : null, hazeA = Math.min(0.9, p.gas / 6);
+    const storms = []; if (gasWorld) { let s = (p.seed * 69621 + 11) >>> 0; const rnd = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+      for (let n = 0; n < 9; n++) { const big = n === 0; storms.push({ la: (rnd() - 0.5) * (big ? 0.9 : 2.2), lo: rnd() * 2 * Math.PI, rx: big ? 0.34 : 0.05 + rnd() * 0.09, ry: big ? 0.17 : 0.025 + rnd() * 0.045,
+        col: big ? [0.72, 0.36, 0.24] : rnd() < 0.6 ? [0.94, 0.95, 0.96] : [0.5, 0.36, 0.3] }); } }
     for (let y = 0; y < H; y++) { const lat = (0.5 - (y + 0.5) / H) * Math.PI, alat = Math.abs(lat);
       for (let x = 0; x < W; x++) { const hgt = hs[y * W + x]; let c;
         if (hgt < sea) { const d = Math.min(1, (sea - hgt) * 6);
@@ -77,11 +96,31 @@ function planetLabClimate(ph, p, flux) {
           c = mixc(lowland, rockC, Math.min(1, e * 1.6)); c = mixc(c, rust, Math.min(0.85, cmf * (cl.state === 'liquid' ? 0.3 : 0.9) + (cl.state === 'dry' ? 0.15 : 0)));
           if (cl.state === 'ice') c = mixc(c, snow, 0.8);
           else if (e > 0.72) c = mixc(c, snow, Math.min(1, (e - 0.72) * 5)); }
-        if (cl.T < 300 && cl.state !== 'steam' && alat > 1.15 - Math.min(0.3, (300 - cl.T) / 200)) c = mixc(c, snow, 0.92);
+        const capAt = 1.15 - Math.min(0.3, (300 - cl.T) / 200) + (hs[y * W + ((x * 3 + y * 5) % W)] - 0.5) * 0.08 - (hgt - 0.5) * 0.55;   // rìa chỏm băng lởm chởm theo địa hình
+        const cap = cl.T < 300 && cl.state !== 'steam' ? Math.min(1, Math.max(0, (alat - capAt) * 22)) : 0;
+        if (cap > 0) c = mixc(c, snow, 0.92 * cap);
         if (cl.state === 'steam') c = mixc(c, [0.9, 0.82, 0.62], 0.55);
-        if (haze) { const band = 0.5 + 0.5 * Math.sin(lat * 14 + hgt * 6); c = mixc(c, mixc(haze, [0.75, 0.8, 0.88], band), hazeA); }
+        if (gasWorld) { let warp = 0, tint = null, ta = 0; const lon = ((x + 0.5) / W) * 2 * Math.PI;
+          for (const st of storms) { const dy = (lat - st.la) / st.ry; if (Math.abs(dy) > 1.8) continue;
+            let dl = lon - st.lo; dl -= Math.round(dl / (2 * Math.PI)) * 2 * Math.PI; const dx = dl * Math.cos(lat) / st.rx, d = Math.hypot(dx, dy) + (hgt - 0.5) * 0.9; if (d > 1.8) continue;
+            const k = Math.max(0, 1 - d / 1.8), ang = Math.atan2(dy, dx) + k * 7;                    // xoáy: góc tăng dần vào tâm
+            warp += Math.sin(ang) * d * st.ry * k * 1.6;                                              // kéo cong dải mây quanh bão
+            const w = Math.min(1, Math.max(0, (1.1 - d) * 2.5)); if (w > ta) { ta = w * (0.7 + 0.3 * Math.sin(ang * 2 + d * 13)); tint = st.col; } }
+          const t = lat + (hgt - 0.5) * 0.22 + warp, band = 0.5 + 0.28 * Math.sin(t * 17) + 0.16 * Math.sin(t * 41 + 1.7) + 0.06 * Math.sin(t * 97);   // khí: chỉ có dải mây, không có địa hình
+          c = mixc(mixc([0.22, 0.38, 0.55], [0.82, 0.86, 0.88], Math.min(1, Math.max(0, band))), [0.62, 0.52, 0.44], Math.max(0, Math.sin(t * 7 + 0.9)) * 0.35);
+          if (tint) c = mixc(c, tint, ta); }
+        else { if (haze) c = mixc(c, haze, hazeA);
+          const a = alb[Math.floor(y * hh / H) * hw + Math.floor(x * hw / W)]; if (a) c = [c[0] * (1 + a * 2), c[1] * (1 + a * 2), c[2] * (1 + a * 2)]; }
         const k = (y * W + x) * 4; img.data[k] = c[0] * 255; img.data[k + 1] = c[1] * 255; img.data[k + 2] = c[2] * 255; img.data[k + 3] = 255; } }
-    ctx.putImageData(img, 0, 0); return cv;
+    ctx.putImageData(img, 0, 0);
+    if (W >= 1024) {                                         // bản đồ phụ cho shader: R = độ cao, G = mặt nước lỏng
+      const dv = document.createElement('canvas'); dv.width = W; dv.height = H;
+      const dc = dv.getContext('2d'), di = dc.createImageData(W, H);
+      for (let i = 0; i < W * H; i++) { const wet = !gasWorld && hs[i] < sea && cl.state === 'liquid', k = i * 4;
+        di.data[k] = gasWorld ? 128 : Math.max(0, Math.min(1, hs[i] < sea ? sea : hs[i])) * 255; di.data[k + 1] = wet ? 255 : 0; di.data[k + 3] = 255; }
+      dc.putImageData(di, 0, 0); cv.dataMap = dv;
+    }
+    return cv;
   }
 
   // ---------- chuỗi vật lý -> trạng thái ----------
@@ -100,10 +139,8 @@ function planetLabClimate(ph, p, flux) {
   function applyVisual(b) {
     const L = b.cfg.lab; if (!L) return;
     const ud = b.group.userData, flux = fluxOf(b), { ph, cl } = evaluate(L, flux);
-    const cv = makeTexture(1024, 512, L, ph, cl), tex = new THREE.CanvasTexture(cv);
-    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    if (ud.labTex) ud.labTex.dispose();
-    ud.labTex = tex; setSurface(b, createPhotoMaterial(tex));
+    const cv = makeTexture(1024, 512, L, ph, cl);
+    LABVIS.apply(b, cv, cv.dataMap, L, ph, cl, colorsFor(L, ph, cl)[0]);
     b.greenhouseK = cl.gh; b.cfg.greenhouseK = cl.gh;
     SPIN_HOURS[b.name] = L.hours;
     b.flat = 1 - ph.f; b.lab = { ph, cl };
@@ -128,16 +165,14 @@ function planetLabClimate(ph, p, flux) {
     }
     return _upd(body, m, customR, auto);
   };
-  const _step = stepPhysics;
-  stepPhysics = function (dt) {                      // n-body đặt lại scale mỗi khung hình nên áp độ dẹt sau bước đó (không đè khi đang bị thủy triều kéo dãn)
-    _step(dt);
+  HOOKS.step('planet-lab', (dt) => {                      // n-body đặt lại scale mỗi khung hình nên áp độ dẹt sau bước đó (không đè khi đang bị thủy triều kéo dãn)
     for (const b of bodies) if (b.flat && !(b.tidalStress > 0.01)) {
       const mesh = b.group.userData.planetMesh; if (!mesh) continue;
       for (const m of mesh.parent.children) if (m.isMesh && m !== b.hitMesh && !(b.group.userData.ringMat && m.geometry && m.geometry.type === 'RingGeometry')) m.scale.set(1, b.flat, 1);
     }
-  };
+  }, 28);
   const _remove = removeBody;
-  removeBody = function (b) { const t = b && b.group && b.group.userData.labTex; _remove(b); if (t) t.dispose(); };
+  removeBody = function (b) { const t = b && b.group && b.group.userData.labTex; _remove(b); if (t) t.forEach(x => x.dispose()); };
 
   // ---------- giao diện ----------
   const css = document.createElement('style');
@@ -166,6 +201,7 @@ function planetLabClimate(ph, p, flux) {
     <label>Khí H/He (% khối lượng): <b id="v-gas"></b><input type="range" id="s-gas" min="0" max="20" step="0.05"></label>
     <label>Tự quay: <b id="v-hours"></b><input type="range" id="s-hours" min="0" max="1000" step="1"></label>
     <label>Độ phủ đại dương (khi có nước lỏng): <b id="v-ocean"></b><input type="range" id="s-ocean" min="0" max="100" step="1"></label>
+    <label><input type="checkbox" id="s-rings"> Vành đai (có bóng đổ)</label>
     <div class="dist"><span>Cách sao (AU)</span><input type="number" id="s-dist" min="0.05" max="200" step="0.05"><span id="v-star" style="color:#64748b"></span></div>
     <div class="st" id="plab-stats"></div>
     <div class="row"><button class="btn btn-primary" id="plab-add">➕ Thêm vào vũ trụ</button><button class="btn" id="plab-apply" disabled>♻ Áp cho hành tinh đang chọn</button></div>`;
@@ -183,11 +219,11 @@ function planetLabClimate(ph, p, flux) {
 
   function syncDefaults() {
     $('s-mass').value = massToX(P.mass); $('s-iron').value = P.iron; $('s-water').value = P.water; $('s-gas').value = P.gas;
-    $('s-hours').value = hoursToX(P.hours); $('s-ocean').value = P.ocean; $('s-dist').value = P.dist;
+    $('s-hours').value = hoursToX(P.hours); $('s-ocean').value = P.ocean; $('s-dist').value = P.dist; $('s-rings').checked = !!P.rings;
   }
   function readInputs() {
     P.mass = massOf(+$('s-mass').value); P.iron = +$('s-iron').value; P.water = +$('s-water').value; P.gas = +$('s-gas').value;
-    P.hours = +hoursOf(+$('s-hours').value).toPrecision(2); P.ocean = +$('s-ocean').value; P.dist = Math.max(0.05, +$('s-dist').value || 1);
+    P.hours = +hoursOf(+$('s-hours').value).toPrecision(2); P.ocean = +$('s-ocean').value; P.dist = Math.max(0.05, +$('s-dist').value || 1); P.rings = $('s-rings').checked;
   }
   function refresh(redrawNow) {
     const flux = fluxAtDist(P.dist), ph0 = planetLabPhysics(Object.assign({}, P, { flux })), lim = ph0.breakH * 1.05, clamped = P.hours < lim;
@@ -214,7 +250,7 @@ function planetLabClimate(ph, p, flux) {
   panel.addEventListener('input', (e) => { if (e.target.id && e.target.id.startsWith('s-')) { readInputs(); refresh(false); } });
   $('plab-seed').addEventListener('click', () => { P.seed = (Math.random() * 1e6) | 0; refresh(true); });
 
-  function snapshot() { return { mass: P.mass, iron: P.iron, water: P.water, gas: P.gas, hours: P.hours, ocean: P.ocean, seed: P.seed }; }
+  function snapshot() { return { mass: P.mass, iron: P.iron, water: P.water, gas: P.gas, hours: P.hours, ocean: P.ocean, seed: P.seed, rings: P.rings }; }
   $('plab-add').addEventListener('click', () => {
     readInputs(); refresh(true);
     const st = mainStar(), L = snapshot(), flux = fluxAtDist(P.dist), { ph, cl } = evaluate(P, flux), n = ++counter;
