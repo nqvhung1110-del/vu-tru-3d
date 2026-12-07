@@ -53,7 +53,7 @@ function applyJplEpoch(dateMs) {
   if (currentScenario !== 'solar') return;
   const sun = bodies.find(b => b.kind === 'star');
   if (!sun) return;
-  staticLines.forEach(l => scene.remove(l)); staticLines.length = 0;     // bỏ vòng tròn minh họa
+  staticLines.forEach(l => { scene.remove(l); if (typeof disposeObject === 'function') disposeObject(l); }); staticLines.length = 0;
   const mu = G_PHYSICAL * gravityMult * sun.solarMass;
   const orbitsOn = document.getElementById('chk-orbits').checked;
   bodies.forEach(b => {
@@ -75,6 +75,13 @@ function applyJplEpoch(dateMs) {
     const v = computeCircularOrbitVelocity(m.pos, P);
     m.vel.copy(v); m.group.position.copy(m.pos);
   });
+  // Bù động lượng cho Mặt Trời nếu đang ở chế độ Mặt Trời tự do để hệ không trôi tâm khối
+  if (!sun.isPinned) {
+    sun.vel.set(0, 0, 0);
+    const Ptot = new THREE.Vector3();
+    for (const b of bodies) if (b !== sun && b.kind !== 'galaxy' && !b._rails && !b.parentBody) Ptot.addScaledVector(b.vel, b.solarMass);
+    sun.vel.addScaledVector(Ptot, -1 / sun.solarMass);
+  }
   bodies.forEach(b => { if (b.trailPoints) b.trailPoints.length = 0; });   // xóa vệt cũ
   simEpochMs = dateMs; elapsedSimSeconds = 0;
   if (typeof nbResetBaseline === 'function') nbResetBaseline(true);
@@ -84,9 +91,9 @@ function applyJplEpoch(dateMs) {
 
 function setRealScale(on) {
   realScale = !!on;
-  if (realScale) { camera.near = 0.002; controls._minD = controls.minDistance; controls.minDistance = 0.004; }
-  else { camera.near = 0.05; if (controls._minD !== undefined) controls.minDistance = controls._minD; }
-  camera.updateProjectionMatrix();
+  if (realScale) { controls._minD = controls.minDistance; controls.minDistance = 0.004; }
+  else { if (controls._minD !== undefined) controls.minDistance = controls._minD; }
+  if (typeof updateDynamicNearPlane === 'function') updateDynamicNearPlane();
   bodies.forEach(b => {
     b.radius = calcVisualRadiusFromReal(b.kind, b.solarMass, b.radiusKm);
     b.group.scale.setScalar(b.radius / b.baseRadius);

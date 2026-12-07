@@ -1,105 +1,128 @@
-# Vũ Trụ 3D Sandbox — HANDOFF (bản v19)
-Dành cho AI tiếp quản. Đọc hết file này (khoảng 3 phút) rồi mới làm. Đừng mở lại cả codebase.
+# Vũ Trụ 3D Sandbox — HANDOFF (bản v22)
+Dành cho AI tiếp quản. Đọc hết file này (~3 phút) rồi mới làm. Đừng mở lại cả codebase.
 
-## 0. Quy tắc làm việc (tiết kiệm token)
+## 0. Quy tắc làm việc
 - Người dùng nói tiếng Việt, thân mật, thẳng. Trả lời NGẮN, tiếng Việt, bỏ vòng vo.
-- Mỗi lượt làm 1 việc. `grep -n` trước, chỉ `sed -n` đúng đoạn cần. Không in cả file. Không mở `css/` trừ khi sửa giao diện.
-- Test 1 lần cho mỗi thay đổi (xem mục 3). Kiểm tra số học bằng chạy thật, không đoán.
-- Không làm việc người dùng chưa yêu cầu. Việc hiện tại do người dùng chọn (mục 5).
-- Giao file: zip `HANDOFF.md index.html css js tests` thành `universe-vNN-ban-giao.zip` rồi gửi cho người dùng. Tăng số v mỗi lần giao.
-- Mục `## Mục lục hàm` ở cuối file là bảng tra "tên hàm → file:dòng". Số dòng có thể lệch vài dòng, `grep -n "function tên"` để chắc.
+- Giữ kiến trúc zero-build (mở thẳng `index.html` là chạy).
+- Giao file: zip `HANDOFF.md index.html css js tests` thành `universe-vNN-ban-giao.zip`. Tăng số v mỗi lần giao.
 
 ## 1. Dự án là gì
-Sandbox vũ trụ 3D chạy thuần trình duyệt (three.js r128, không build, không server). Mở `index.html` là chạy.
-Vật lý thật ở mức xấp xỉ có ghi chú: N-body (Velocity Verlet thích ứng), Roche thật + tiêu chí Hills, hố đen Kerr (dò tia GPU), va chạm đá theo năng lượng (Leinhardt & Stewart), siêu tân tinh, sáp nhập thiên hà, xưởng tạo hành tinh.
-CDN bị chặn trong sandbox: `npm i three@0.128.0` rồi chặn/đổi hướng request (xem `tests/browser-planetlab.py`, biến `THREE_ROOT`).
+Sandbox vũ trụ 3D chạy thuần trình duyệt (three.js r128, không build, không server).
+Vật lý: N-body (Velocity Verlet thích ứng + Barnes–Hut khi n≥1500), Roche thật + tiêu chí Hills, hố đen quay Kerr (dò tia GPU), sóng hấp dẫn (Peters + QNM ringdown), va chạm hành tinh đá theo năng lượng & góc (Leinhardt & Stewart), siêu tân tinh nhiều giai đoạn, sáp nhập thiên hà, Ngân Hà tỉ lệ thật (NFW), xưởng tạo hành tinh, vùng sống được Kopparapu 2013, âm thanh thủ tục Web Audio API.
 
-## 2. Kiến trúc và bẫy đã gặp
-- `index.html` nạp `js/00…32` theo thứ tự bằng `<script>` thường (không phải module). Mọi hàm/biến là toàn cục. THỨ TỰ SCRIPT QUAN TRỌNG.
-- HOOK (v19, js/00-hooks.js, nạp ĐẦU TIÊN): KHÔNG còn bọc tay `stepPhysics`/`loadScenario`/`collisionCounts`/`isTidalPrimary`. Module mới đăng ký: `HOOKS.step(tên, fn(dt), prio)` (chạy sau mỗi bước), `HOOKS.load(tên, {before, after}, prio)` (kiểu củ hành: before chạy prio LỚN→NHỎ, after NHỎ→LỚN; prio = số module), `HOOKS.vetoCollide(tên, (a,b)=>bool)`, `HOOKS.vetoTidal(tên, (v,p)=>bool)`, `HOOKS.on/emit('before-change', lý do, loại)`. `HOOKS.report()` in thứ tự thật. Hàm nóng (veto) không được cấp phát. Còn bọc tay: `addBody`, `removeBody`, `updateBodyPhysicalParams`, `resolveImpact` (1–2 lớp, hàm khai báo bằng `function` thì mới gán đè được).
-- BẪY class CSS: module 25 gọi `classList.toggle('cine', !!shot)` MỖI KHUNG, nên chế độ điện ảnh phím H dùng class riêng `clean` (js/31). Đừng dùng chung tên class giữa các module.
-- N-body nhanh (v19, js/13a): `nbTimestepFast`, `nbFindCollisionFast` (từ 64 vật; kết quả GIỐNG HỆT vét cạn, kiểm bằng `tests/verify-nbody-fast.js`), `nbAccelTree` Barnes–Hut chỉ khi n >= 1500 và không có vật đẩy (xấp xỉ, θ=0,5; dưới ~2000 vật nó CHẬM hơn tổng cặp). Vòng Roche chỉ lặp trên `isTidalCandidate`.
-- Hoàn tác/tự lưu (v19, js/32): bản chụp `serializeUniverse(true)` (không dồn bụi thật). Hàm lõi phát `HOOKS.emit('before-change', lý do, 'user'|'auto'|'force')` ngay TRƯỚC khi đổi trạng thái; 'user' chỉ tính khi có thao tác người dùng (cờ đặt bởi sự kiện chuột/phím), một thao tác một bản chụp; 'auto' (va chạm, xé, sao chết) gộp trong 2 s. Chỉ khôi phục trạng thái thiên thể, không khôi phục hiệu ứng tạm. Không hỗ trợ sáp nhập thiên hà, sóng hấp dẫn, Ngân Hà. Tự lưu ở `localStorage['vutru.autosave.v1']` mỗi 15 s, khi ẩn tab và khi đóng trang, CHỈ sau khi người dùng đã đổi gì đó (cảnh mặc định không ghi đè bản cũ); mở lại có banner khôi phục.
-- Đơn vị cảnh: 1 AU = `AU_UNITS` = 64 đơn vị; 1 đơn vị ≈ 2,34 triệu km (`UNIT_KM`). Khối lượng lưu theo M☉ (`solarMass`), hành tinh đổi qua `EARTH_PER_SUN`. Bán kính vật lý `radiusKm`, bán kính hiển thị `radius` (có thể bị co giãn "dễ nhìn", module 18).
-- Mỗi thiên thể là object `body` trong mảng toàn cục `bodies`; `body.cfg` là bản sao cấu hình để lưu/tải. MUỐN LƯU THÊM DỮ LIỆU: nhét vào `cfg` (ví dụ `cfg.lab`), `serializeUniverse` đã spread `b.cfg`; khi tải, `addBody(cfg)` chạy lại, nên bọc `addBody` để áp lại phần hiển thị.
-- N-body (js/13): `stepPhysics → integrateNBody`. Verlet bước thích ứng theo lũy thừa 2, làm mềm Plummer `SOFT2`, trần `MAX_SUBSTEPS`; quá tải thì chạy chậm lại (`nb.achieved < 1`) thay vì mất chính xác. Vệ tinh có `parentBody` đi "trên ray" (`_rails`), không tham gia N-body. Bảng sai số năng lượng |ΔE/E| nằm ở panel trái; có công tắc Euler cũ để so sánh. Sau mỗi bước, `stepPhysics` ĐẶT LẠI scale của mesh hành tinh, nên hiệu ứng scale riêng (như độ dẹt của module 28) phải áp SAU `stepPhysics` (bọc nó).
-- Roche (js/08): `rocheKm`, `rocheUnits`, `isTidalPrimary`, tiêu chí Hills (Roche nằm trong chân trời ⇒ nuốt nguyên khối, không xé). Mảnh vỡ thủy triều là hạt rơi theo hấp dẫn thật (`updateDebris`), khối lượng cộng dần vào vật chủ; mảnh hết hạn vẫn cộng khối lượng (bảo toàn). Không còn lực hút giả hay vùng bắt cố định.
-- Mảnh vỡ/hiệu ứng dùng 1 draw call (`Points`, js/03 + js/08), không tạo mesh mỗi mảnh. Bầu trời nướng 1 lần vào cube map. Độ phân giải tự hạ/nâng theo FPS (`adaptQuality`, js/14).
-- Shader hố đen: `uSteps` thích ứng theo chất lượng; Kerr khóa tối thiểu 200 bước. Cảnh báo `f_background ... uninitialized` trong console là vô hại (hàm `background()` trong shader), có thể dọn sau.
-- Ghi chú vật lý của từng công thức nằm ngay trong comment đầu module. Đọc comment đó trước khi sửa công thức.
+## 2. Thay đổi lớn ở bản v22 (hoàn thiện trọn bộ 11 mục nâng cấp)
+1. **Mảnh vỡ hành tinh lấy đúng texture bề mặt (`js/27-shatter.js`):**
+   - Sao chép texture bề mặt thực (`uMap` của Trái Đất ảnh thật, Mặt Trăng, hành tinh tự tạo, ảnh người dùng dán) và ánh xạ cầu (equirectangular) lên mặt vỏ ngoài của 30 phiến Voronoi; nếu hành tinh dùng shader thủ tục Trái Đất thì tự tổng hợp lục địa/đại dương/băng cực trên vỏ mảnh, đồng thời giải phóng texture sạch khi kết thúc.
+2. **Đường dự báo quỹ đạo cho cả Kéo Thả (`js/11-input-presets.js`):**
+   - Hợp nhất `updateTrajectoryPreview` dùng chung cho cả **Bắn Quỹ Đạo** và **Kéo Thả** (`updateDragPrediction`), tự nhận biết đang bật "Tự vào quỹ đạo" hay thả rơi tự do để vẽ trước đường đi 180 bước Verlet kèm cảnh báo va chạm & Roche.
+3. **Chế độ Xếp Hàng So Sánh Kích Thước (`js/37-size-lineup.js`, nút `📏` / phím `L`):**
+   - Tạm dừng mô phỏng và xếp hàng ngang mọi thiên thể theo **Tỉ lệ THẬT 1:1 (km)** hoặc **Nén dễ nhìn**, bấm chip thiên thể để bay tới cận cảnh từng vật, thoát (`Esc`) trả nguyên trạng vị trí/vận tốc/camera 100%.
+4. **Khí hậu nâng cao cho Xưởng Hành Tinh (`js/28-planet-lab.js`):**
+   - Thêm thanh **Áp suất khí quyển (0–100 atm)**, vòng lặp **Phản hồi Băng–Albedo** tái hiện hiện tượng đóng băng dây chuyền **Snowball Earth**, và tùy chọn **Khóa thủy triều (Hành tinh Mắt Băng / Eyeball Planet)** vẽ đại dương hướng sao bao quanh bởi băng cầu và tự giữ mặt ấm hướng về sao mẹ.
+5. **Tích phân Yoshida bậc 4 (`js/13-nbody.js`, `js/14-render-loop-ui.js`, `tests/bench-nbody.js`):**
+   - Thêm bộ tích phân đối xứng bậc 4 `nbYoshida4` ($O(h^4)$) vào `#sel-integrator` với bước thích ứng lớn gấp ~2.4 lần Verlet mà sai số năng lượng thấp hơn nhiều bậc; bổ sung kiểm chứng độ chính xác trong `tests/bench-nbody.js`.
+6. **Lưu / Chia sẻ Link / Hoàn tác & Tự lưu cho `merger`, `gwmerger`, `milkyway` (`js/16`, `js/17`, `js/20`, `js/22`, `js/32`, `js/34`):**
+   - Lưu và khôi phục trọn vẹn tham số & mốc thời gian của cả 3 chế độ đặc biệt qua JSON, URL `#scene=...`, Undo/Redo và Autosave.
+7. **Tối ưu cảm ứng & Mobile (`js/38-mobile-touch.js`, `css/style.css`) + Offline `vendor/` (`index-offline.html`, `scripts/download-vendor.sh`, `scripts/download-vendor.ps1`):**
+   - Ngăn kéo trượt 2 bên cho màn hình `<= 900px`, nút cảm ứng `↕ Độ cao` thay phím `Shift` khi kéo thả, vùng chạm lớn hơn trên thiết bị cảm ứng (`pointer: coarse`), và bộ script tải sẵn 8 file Three.js r128 để mở `index-offline.html` chạy 100% không cần mạng.
+
+## 2a. Thay đổi từ bản v21
+1. **Đầy đủ Quy Luật Vật Lý Thiên Văn Cực Đoan (`js/35-astrophysics-events.js`, `js/13-nbody.js`, `js/08-tidal-world.js`):**
+   - **2 Sao Neutron / Magnetar hợp nhất → KILONOVA:** Bùng nổ đám mây r-process đổi màu xanh-tím → vàng-đỏ (tổng hợp Vàng/Bạch Kim), bắn 2 tia chớp Gamma ngắn (**sGRB**), sóng hấp dẫn, và sụp đổ thành **Hố Đen Kerr** ($a^* pprox 0.78$) nếu $M_f > 2.5\,M_\odot$ (TOV) hoặc Siêu Magnetar nếu thấp hơn.
+   - **Hố Đen hút Ngôi Sao tạo Đĩa Bồi Tụ (Tidal Disruption Event - TDE):** Hố đen ngủ yên (`noDisk: true`) khi xé sao sẽ tự hình thành Đĩa Bồi Tụ rực sáng mới (`accretionFuel`), phóng 2 **Tia Phản Lực Tương Đối Tính** tạm thời dọc trục quay đĩa.
+   - **2 Hố Đen hợp nhất trong N-body thật:** Công thức tương đối số Barausse–Rezzolla / BKL tính khối lượng bức xạ sóng hấp dẫn $\Delta M_{GW} c^2$, spin Kerr cuối cùng $a^*_f$, giật lùi sóng hấp dẫn (GW recoil kick).
+   - **2 Sao Lùn Trắng hợp nhất → Siêu Tân Tinh Loại Ia** (vượt 1.44 M☉ nổ tan hoàn toàn không lõi) & **Roche-lobe Accretion** (sao lùn trắng / sao neutron hút dần vỏ sao lân cận cho đến khi chạm Chandrasekhar / TOV).
+   - **2 Ngôi Sao thường hợp nhất → Sao Xanh Lạc Loài (Blue Straggler) + Tân Tinh Đỏ Sáng (Luminous Red Nova)** thay vì chết ngay như bản cũ (chỉ kích hoạt Pair-Instability nếu $M \ge 120\,M_\odot$).
+   - Thêm 2 kịch bản demo trực tiếp: `kilonova` và `tde`.
+2. **Hiệu Chỉnh Tương Đối Rộng 1PN & 2.5PN (`js/13-nbody.js`, `#chk-gr1pn`):**
+   - Bổ sung số hạng hậu Newton 1PN (tái hiện tiến động cận điểm Sao Thủy & sao quanh hố đen) và mất năng lượng bức xạ sóng hấp dẫn 2.5PN cho cặp thiên thể đặc (BH/NS) ở gần nhau để tự xoáy vào nhau và hợp nhất.
+3. **Đổ Bóng Nhật Thực & Nguyệt Thực Thời Gian Thực (`js/02`, `js/04`, `js/06`, `js/14`, `js/17`, `js/30`):**
+   - `findOccluders` tìm 2 thiên thể che sáng gần nhất mỗi khung (zero-GC), `eclipseShadowGLSL` tính bóng tối toàn phần (umbra), nửa tối (penumbra) và sắc đỏ đồng Trăng Máu cho mọi shader hành tinh/mặt trăng.
+4. **Đường Dự Báo Quỹ Đạo Khi Bắn (`js/11-input-presets.js`):**
+   - Chạy nháp 180 bước Verlet ngay khi kéo chuột chế độ Bắn Quỹ Đạo, vẽ quỹ đạo đứt nét đổi màu theo trạng thái (Elip xanh ngọc / Hyperbol tím / Va chạm cam + vòng đánh dấu / Vùng Roche vàng) kèm HUD tốc độ km/s.
+5. **Góc Nhìn Đứng Trên Bề Mặt (`js/36-surface-view.js`):**
+   - Nút `🔭 Đứng Trên Bề Mặt` trong Inspector: đặt camera sát mặt đất xoay theo hành tinh/mặt trăng để ngắm bầu trời 360°, nhật thực, vành đai Sao Thổ hay đĩa hố đen; kéo chuột quay đầu, cuộn đổi FOV, `Esc` để rời.
+
+## 2b. Thay đổi nền tảng từ bản v20
+1. **Dọn sạch kiến trúc Hook (`js/00-hooks.js`):**
+   - Toàn bộ bọc hàm thủ công ở `addBody`, `removeBody`, `updateBodyPhysicalParams`, `resolveImpact`, `endStarLifecycle`, `syncInspectorInputs` đã chuyển sang `HOOKS.bodyAdd`, `HOOKS.bodyRemove`, `HOOKS.bodyUpdate`, `HOOKS.impact`, `HOOKS.starEnd`, `HOOKS.inspectorSync` (tại các module 07, 08, 10, 12, 20, 23, 24, 27, 28).
+   - `resolveImpact` trong `js/12-impact-physics.js` có guard `typeof HOOKS !== 'undefined'` để `tests/verify.js` chạy độc lập không lỗi.
+   - Dọn cảnh báo biên dịch shader hố đen `f_background ... uninitialized` (`vec3 res = vec3(0.0);` trong `js/01-core-render.js`).
+2. **Độ nét, Pipeline màu & Đồ họa chân thực:**
+   - Gỡ Double Tone Mapping (`renderer.toneMapping = THREE.NoToneMapping` khi `composer` bật, chỉ chạy 1 lần ACES trong `GradeShader`).
+   - Dọn `GradeShader`: mặc định sắc nét (`uChroma=0.0008`, `uGrain=0.003`, `uVignette=0.16`, `uSharp=0.18`), có công tắc "Hậu kỳ Quang Sai & Nhiễu Phim" ở bảng trái.
+   - Bỏ `scene.fog`, nâng `BASE_PR` lên 2.0, MSAA lên 4x, hạ ngưỡng/cường độ Bloom (`threshold=0.95`, `strength=0.52`) để mây/vành đai không bị nhòe.
+   - Skydome CubeMap nâng `1024 → 2048` + mipmaps (`LinearMipmapLinearFilter`).
+   - Sửa lỗi Vết Đỏ Lớn mọc trên mọi hành tinh khí (`js/06-mesh-builders.js`): phân biệt rõ `planetType` (Sao Mộc, Sao Thổ có bóng vành đai 2 chiều, Băng khổng lồ Thiên/Hải Vương, Sao Kim mây chữ Y, Sao Hỏa chỏm băng cực).
+   - Sửa lỗi điểm đen ở cực hành tinh (`abs(P.y) < 0.99`), sửa pháp tuyến khi hành tinh dẹt/kéo dãn, truyền màu ánh sáng sao thật (`uSunColor`) và độ nghiêng trục quay thật (`axialTiltDeg`).
+   - Sửa lỗi `wrapS` mây Trái Đất và nâng cấp `createPhotoMaterial` (`js/17-textures-save.js`) với micro-bump, bóng mây, tán xạ Rayleigh và đèn thành phố ban đêm.
+   - Dynamic `camera.near` theo khoảng cách mục tiêu để khử Z-fighting ở Tỉ Lệ Thật mà vẫn tương thích 100% các `ShaderMaterial` custom.
+3. **Chính xác vật lý & Liên kết chéo (Emergent Simulation):**
+   - Sửa 3 lỗi `return;` sớm thành `continue;` trong `stepPhysicsCore` (`js/13-nbody.js`).
+   - Sửa `computeBodyTemperatureK` (`js/10-inspector.js`) & `planetLabClimate` (`js/28-planet-lab.js`): dùng Bond Albedo theo từng hành tinh, hiệu ứng nhà kính tỷ lệ theo bức xạ (không tự nóng ở không gian sâu `flux=0`), thêm nhiệt nội sinh & nhiệt va chạm (`impactHeatK`).
+   - Sửa vận tốc tự quay (`js/14`): bỏ sàn giả `0.35 rad/s` để tốc độ `1x Thực` quay đúng 24 giờ/vòng.
+   - Bù động lượng cho Mặt Trời tự do khi đổi lịch JPL (`js/18-realism.js`); thêm khối lượng rút gọn + độ nghiêng quỹ đạo cho vệ tinh (`updateRails`, `js/13`).
+   - Liên kết chéo: va chạm mạnh nung nóng bề mặt (`impactHeatK` + hiệu ứng dung nham nguội dần trong shader `uImpactHeat`), làm hao hụt khí quyển/nước, đánh dấu `🔥 Nung nóng (va chạm)` trong bảng Vùng sống được (`js/29`); siêu tân tinh (`js/23`) nung nóng và thổi giảm khí quyển hành tinh lân cận.
+4. **Tối ưu hiệu năng & Dọn rò rỉ GPU:**
+   - Sửa rò rỉ GPU memory ở `setSurface()` (`js/17`), `applyJplEpoch()` (`js/18`), và `shockwaves` (`js/14`).
+   - Đồng bộ `starUniforms.uPR` trong `applyQuality()`; khử cấp phát vector mỗi khung hình trong `animate()`; dừng `updateFX`, `shockwaves`, `pulsarRotor`, `spiralPoints`, `throatRing`, `accretionStream` đúng theo nút Dừng (`isPaused`).
+   - Pre-compile shader sau khi nạp trang (`precompileScene`).
+   - Xưởng hành tinh (`js/28`): tạo texture nhanh `256×128` đồng bộ (<10 ms) rồi tự nâng cấp `1024×512` trên Web Worker nền.
+   - Thêm `tests/bench-nbody.js` đo hiệu năng N-body 100–2000 vật thể.
+5. **UX/UI, Âm thanh, Chia sẻ & Đồ thị mới:**
+   - Gọn `#top-hud` cho màn hình 1280px, thêm thanh **4 Workspace** (`Sandbox`, `Planet Lab`, `Relativity`, `Cinema`) qua `js/34-workspace-share.js` (dùng class `body.ws-*` riêng biệt).
+   - Chia sẻ hệ vũ trụ qua URL `#scene=...` (nén `deflate-raw` + base64url, nút 🔗).
+   - Chú thích vật lý tự động (`#cine-caption`) khi góc quay điện ảnh chạy (`js/25-cinematic.js`).
+   - Âm thanh thủ tục Web Audio API (`js/33-audio.js`, mặc định tắt, nút 🔇/🔊 hoặc phím `M`): nền không gian, tiếng va chạm theo $Q/Q^*$, siêu tân tinh, và tiếng **chirp sóng hấp dẫn LIGO** đồng bộ `GWSIM.liveSignal()`.
+   - Thêm tab **🌀 Đường cong quay Ngân Hà** (có vs không có Vật Chất Tối NFW) trong `js/19-science-charts.js`.
 
 ## 3. Chạy và kiểm tra
-- `node tests/verify.js` : bóng đen Kerr (sai số cạnh <3% so giải tích), Roche, và công thức xưởng hành tinh. Phải in `ĐẠT` cho cả ba khối (Kerr/Roche, xưởng, HZ + va chạm góc).
-- `python3 tests/browser-planetlab.py` : mở trang bằng Chromium (playwright, swiftshader), tạo/sửa/lưu/tải/xóa hành tinh tự tạo, in JSON kết quả, `ERRORS []` là sạch. Cần `THREE_ROOT=/đường/dẫn/node_modules/three/` nếu khác mặc định.
-- `bash tests/run-all.sh` chạy tất cả. Test mới v19: `tests/browser-full.py` (mọi cảnh + shader + va chạm xiên + kéo thả + điện ảnh), `tests/browser-undo.py` (hoàn tác, tự lưu, phím tắt, trợ năng), `tests/verify-nbody-fast.js`, `tests/snapshot.py <thư_mục> <ra.json>` (vị trí vật sau 900 bước, tất định: dùng để chứng minh refactor không đổi vật lý; v19 khớp bản v18 ở 5 cảnh).
-- Mỗi lệnh trong sandbox bị giới hạn ~300 s: chạy test trình duyệt từng cái một. KHÔNG dùng `cut -c` với tiếng Việt (cắt giữa ký tự).
-- Test trình duyệt không đo được FPS GPU thật (render phần mềm). Mọi số liệu FPS trong sandbox chỉ có tính tương đối.
-- Có thể gọi hàm trực tiếp qua `page.evaluate` (ví dụ `loadScenario('blackhole')`, `stepPhysics(1/60)`, `PLAB.add()`).
+- `for f in js/*.js; do node --check "$f" || exit 1; done`
+- `node tests/verify.js`
+- `node tests/verify-nbody-fast.js`
+- `node tests/bench-nbody.js`
+- `python3 tests/browser-full.py`
+- `python3 tests/browser-planetlab.py`
+- `python3 tests/browser-undo.py`
+- `bash tests/run-all.sh`
 
-## 4. Hiện trạng module (đã xong)
-- 07 / 23: tiến hóa sao, siêu tân tinh nhiều giai đoạn (sao ≥ 8 M☉), tàn dư dạng sợi.
-- 12 / 24 / 25 / 26 / 27: va chạm hành tinh đá (móp, magma, phun vật chất, đĩa mảnh vỡ), góc quay điện ảnh, đá 3D instanced, vỡ mảng lớn khi Q/Q* ≥ 1.
-- 13: N-body Verlet thích ứng + bảng sai số năng lượng.
-- 08: Roche thật, Hills, mảnh vỡ thủy triều rơi theo hấp dẫn.
-- 20: Kerr + sóng hấp dẫn. 18: dữ liệu JPL, tỉ lệ thật/dễ nhìn. 19: đồ thị khoa học, xuất CSV. 22: cảnh Ngân Hà.
-- 28 (v14, MỚI): XƯỞNG TẠO HÀNH TINH, mục 1 đã HOÀN TẤT.
-  - Nút "🛠️ Xưởng tạo hành tinh" ở bảng trái. Thanh: khối lượng (0,05–50 M⊕), lõi sắt (% phần rắn), nước, khí H/He (0–20%), tự quay, độ phủ đại dương, ô "Cách sao (AU)".
-  - Công thức: `planetLabPhysics` (bán kính Zeng 2016 + lớp khí Lopez & Fortney 2014, độ dẹt Radau–Darwin C=0,33, g, v thoát, giới hạn vỡ do quay) và `planetLabClimate` (nhiệt độ = 2,725 + 255·F^0,25 + nhà kính, nhà kính nền 33 K + tăng theo khí; trạng thái nước băng/lỏng/hơi/khô). Hai hàm này nằm giữa `// <physics>` và `// </physics>` để test bằng node.
-  - Nhiệt độ quyết định trạng thái nước, trạng thái quyết định bề mặt (texture sinh từ seed bằng nhiễu 3D trên mặt cầu, không có đường nối). Tốc độ quay bị chặn ở 105% giới hạn vỡ. Không giữ khí quyển nếu v thoát < 5 km/s.
-  - Lưu/tải qua `cfg.lab`; bề mặt sinh lại từ seed. Sửa khối lượng ở bảng thông tin giữ thành phần (bọc `updateBodyPhysicalParams`). Độ dẹt qua `body.flat`, áp sau `stepPhysics`.
-  - Export `window.PLAB` (P, physics, climate, evaluate, add, apply, open, makeTexture).
-  - Giới hạn đã biết: công thức bán kính chỉ kiểm chứng 0,5–10 M⊕ (ngoài đó panel cảnh báo vàng); nhà kính là xấp xỉ, chưa theo CO2/H2O thật; chưa có mây, vành đai, mặt trăng tự tạo; tạo hành tinh mất ~0,6 s (sinh texture 1024×512 bằng CPU).
-
-- 29 (v15): VÙNG SỐNG ĐƯỢC. `hzBounds`/`hzClassify` giữa `// <hz>` (Kopparapu 2013), nút "🌿 Vùng sống được": vành HZ + bảng so sánh hành tinh. window.HZ.
-- 12/13/24 (v15): VA CHẠM CÓ GÓC: `impactGeometry`, Q*' theo α, hit-and-run (sinθ > R1/(R1+R2) và V ≥ 1,2 V_thoát), bụi đĩa có khối lượng (`dustLedger`, `processDust`, bồi tụ τ = 20 s; lưu file thì dồn ngay vào vật chủ). Va chạm đá-đá phát hiện ở 1,0×tổng bán kính hiển thị (khác: 0,85).
-- v15 ĐÃ test trình duyệt ở v19 (`browser-full.py`): bảng HZ, va chạm xiên (sinθ=0,62 vào nhánh xiên, 6 mảnh vỡ, khối lượng lệch ~1e-6) chạy đúng.
-
-- 11 (v16): kéo thả bám mặt phẳng ngang qua vật nặng nhất (`dragPoint`), giữ Shift để đổi độ cao. Đã test ở v19 (giữ y=0, Shift đổi độ cao).
-
-- 30 (v17): HÌNH ẢNH hành tinh tự tạo: shader địa hình nổi từ `cv.dataMap` (R độ cao, G nước), miệng hố, biển phản chiếu, lớp mây thủ tục + bóng mây, tán xạ viền; hành tinh khí chỉ có dải mây. Đã chạy trong app thật ở v19: không có lỗi biên dịch shader.
-- v18: hành tinh khí có bão xoáy; ô 'Vành đai' trong xưởng (`cfg.lab.rings`, bóng hai chiều); sao: hạt Worley, vết đen, rìa tối, tai lửa (`createStarFlareMaterial`, js/04+06); js/31: nhãn nhỏ, lưới/vòng mờ hơn, chế độ điện ảnh phím H (window.CLEAN). Đã test ở v19 (sửa lỗi class `cine` bị module 25 gỡ mỗi khung; nút dời khỏi bảng thông tin).
-
-## 5. Việc tiếp theo (người dùng chọn thứ tự; hỏi nếu chưa rõ)
-XONG đến v19: xưởng hành tinh, HZ, va chạm xiên, test trình duyệt cho v15–v18, hệ thống hook, N-body nhanh, hoàn tác/tự lưu/phím tắt/trợ năng.
-1. Đồ thị đường cong quay Ngân Hà (có/không vật chất tối): dễ, trình diễn đẹp.
-2. Dọn kỹ thuật: biên dịch shader trước (tránh giật lần đầu), hạt mảnh vỡ/shockwave dừng theo nút Dừng, cảnh báo shader `f_background`, bọc tay còn lại (`addBody`, `removeBody`, `updateBodyPhysicalParams`, `resolveImpact`) chuyển sang hook.
-3. Lực O(n²) chính xác là giới hạn còn lại ở hàng trăm vật (n=400: ~2 ms/lần gọi, 16 bước con ở '1 năm/s' chỉ đạt ~22% tốc độ). Muốn nhanh hơn: tích phân bậc cao / bước riêng theo từng vật, hoặc hạ ngưỡng cây bằng SIMD/WASM.
-4. Phụ thuộc CDN: chép `three.min.js` + controls vào `vendor/` để chạy offline (hiện mất mạng là trang trắng).
-5. Việc lớn: hố đen quay (Kerr) tham gia N-body; sóng hấp dẫn khi hai hố đen sáp nhập; hoàn tác cho sáp nhập thiên hà/GW; test tự động cho lưu/tải sâu hơn.
-6. Kéo dãn thủy triều và thời gian tích ứng suất vẫn là hiệu ứng dựng sẵn (không tính từ vật lý).
-7. Thanh trên cùng giờ xuống 2 hàng ở màn 1280 px (thêm 3 nút ↶ ↷ ⌨); có thể gom bớt nút.
-
-## 6. Khi gặp lỗi
-- Trang trắng/đen: mở console, thường là `THREE is not defined` (CDN bị chặn) hoặc script sai thứ tự.
-- Sửa xong mà hành tinh bị "ép" về hình cầu: hiệu ứng scale bị `stepPhysics` ghi đè (mục 2).
-- Chế độ/hiệu ứng tự tắt sau 1 khung: có module khác đang `classList.toggle` cùng tên class mỗi khung (xem mục 2, bẫy class).
-- Sai số năng lượng tăng vọt: có vật đẩy (`isRepulsor`) thì hệ không bảo toàn, panel hiện "n/a"; hoặc bước bị chặn bởi `MAX_SUBSTEPS` (xem `nb.achieved`).
-
-## Mục lục hàm (file:dòng) - tra ở đây, rồi chỉ đọc đúng đoạn đó
-- 01-core-render.js: syncHudOffset:2 createSoftCircleTexture:246
-- 02-spacetime-sky.js: createStarburstTexture:141 nearestLightPos:161 createAtmosphereMaterial:171
-- 03-fx-debris.js: fxEmit:38 updateFX:46 spawnImpactFX:67 debEmit:120 debrisClear:127
-- 04-materials.js: createEarthMaterial:1 createBackSideGlowMaterial:74 createStarSurfaceMaterial:97 createAccretionShaderMaterial:146 createGravitationalLensShaderMaterial:181 createVolumetricJetMaterial:207
-- 05-constants-state.js: calcSchwarzschildKm:10 computePhysicalRadiusFromMass:12 calcVisualRadiusFromReal:28 calcDensityGcm3:40 formatPhysicalNumber:46 formatMassDisplay:56 formatRadiusDisplay:59
-- 06-mesh-builders.js: createPlanetSurfaceMaterial:2 createRingMaterial:79 createGlowTexture:110 buildGalaxy:119 buildCelestialMesh:206
-- 07-bodies-lifecycle.js: addBody:2 updateBodyPhysicalParams:87 updateStarAppearanceByTemp:133 enterRedGiantPhase:151 endStarLifecycle:176
-- 08-tidal-world.js: horizonKm:5 isTidalPrimary:6 rocheKm:14 rocheUnits:19 spawnTidalDebris:21 updateDebris:38 shredPlanet:94 disposeObject:130 removeBody:141 clearUniverse:154 spawnDebrisCloud:165 addOrbitRing:175 spawnShockwave:184 computeCircularOrbitVelocity:205 flyCameraToBody:213 updateSpacetimeWells:221
-- 09-scenarios.js: loadScenario:2
-- 10-inspector.js: computeBodyTemperatureK:2 syncInspectorInputs:14 selectBody:62 updateInspectorLive:73
-- 11-input-presets.js: clearLaunchArrow:6 updateMouseNDC:8 getSmartWorldPoint:15 startDraggingBody:24 victimProbe:32 getPresetConfig:37
-- 12-impact-physics.js: impactOutcome:3 resolveImpact:16 showImpactReport:55 moonShouldRelease:71
-- 13-nbody.js: nbEnsure:9 nbResetBaseline:16 nbGather:17 nbAccel:34 nbTimestep:49 nbVerlet:65 nbEuler:73 nbEnergy:80 nbSampleEnergy:93 nbFindCollision:103 nbScatter:115 updateRails:119 rockyBody:130 collisionCounts:131 resolveCollision:136 integrateNBody:156 stepPhysics:190
-- 14-render-loop-ui.js: applyQuality:7 adaptQuality:15 drawNbPanel:30 formatCosmicTelemetry:52 animate:65 updateBlackHolePass:212 showToast:239 applyRealMassFromUI:245 applyRealRadiusFromUI:272 setInteractionMode:345
-- 15-config-panel.js: openCfg:12 closeCfg:58 collectCfg:60 cfgStatsHTML:93 refreshCfgStats:133 activeConfig:163 updateChip:164
-- 16-merger.js: erfApprox:6 createMergerState:7 stepMerger:35 startMerger:63 stopMerger:80 drawMerger:85 updateMerger:94
-- 17-textures-save.js: loadTex:4 createPhotoMaterial:11 setSurface:41 applyRealTexture:46 serializeUniverse:57 restoreUniverse:64
-- 18-realism.js: jplState:21 jplEllipsePoints:42 applyJplEpoch:52 setRealScale:85
-- 23-supernova.js: bọc endStarLifecycle (sao >= 8 M☉), window.SN
-- 24-impact-fx.js: bọc resolveImpact; HOOKS.step/load/vetoCollide/vetoTidal ('impact'); window.IMPACT
-- 25-cinematic.js: đọc IMPACT.hits, ô chk-cine, window.CINE
-- 26-rocks.js: InstancedMesh đá 3D theo IMPACT.fx (420 viên, 3 draw call), window.ROCKS. (Mục 4 phim đã xong ở js/27.)
-- 27-shatter.js: khi Q/Q* >= 1, cầu vỡ 30 phiến vỏ lởm chởm, lõi nóng, khói bụi (hình ảnh), window.SHATTER. Mảng không có khối lượng, màu lấy từ màu chính chứ chưa dùng ảnh bề mặt.
-- 28-planet-lab.js: planetLabPhysics (đầu file, toàn cục), planetLabClimate; bên trong IIFE: makeTexture, applyVisual, evaluate, refresh, drawPreview; bọc addBody, updateBodyPhysicalParams, removeBody; HOOKS.step('planet-lab'); window.PLAB. Chi tiết ở mục 4.
-- 00-hooks.js: HOOKS (step, load, vetoCollide, vetoTidal, on, emit, remove, report)
-- 13a-nbody-fast.js: nbSortX nbTimestepFast nbFindCollisionFast nbtInsert nbAccelTree (NB_FAST_MIN=64, NB_TREE_MIN=1500, NB_THETA=0.5)
-- 32-undo-autosave.js: IIFE; window.UNDO (push, undo, redo, clear, size, labels), window.AUTOSAVE (write, read, clear, key)
+## 4. Danh sách module (thứ tự nạp trong `index.html`)
+- `00-hooks.js`: sổ đăng ký hook toàn cục (`HOOKS`)
+- `01-core-render.js`: renderer, composer, Kerr/Schwarzschild `LensShader`, Bloom, `GradeShader`, starfield
+- `02-spacetime-sky.js`: lưới không-thời gian, skydome 2048 mipmapped, `nearestLightInfo`, khí quyển
+- `03-fx-debris.js`: hạt va chạm & mảnh vỡ thủy triều (1 draw call)
+- `04-materials.js`: shader Trái Đất thủ tục, sao Worley + tai lửa, đĩa bồi tụ, jet
+- `05-constants-state.js`: hằng số vật lý, đơn vị cảnh, trạng thái toàn cục
+- `06-mesh-builders.js`: shader hành tinh phân kiểu, vành đai 2 chiều, thiên hà, dựng mesh & độ nghiêng trục
+- `07-bodies-lifecycle.js`: `addBody`, `updateBodyPhysicalParams`, tiến hóa sao & `endStarLifecycle`
+- `08-tidal-world.js`: Roche thật, Hills, mảnh vỡ hấp dẫn, `removeBody`, `clearUniverse`
+- `09-scenarios.js`: 9 kịch bản vũ trụ + thông số albedo/tilt/nhiệt nội sinh
+- `10-inspector.js`: nhiệt độ vật lý & bảng thông tin bên phải
+- `11-input-presets.js`: kéo thả, đặt/bắn thiên thể, preset
+- `12-impact-physics.js`: va chạm đá có góc Leinhardt & Stewart, bụi đĩa, nhiệt va chạm
+- `13-nbody.js` & `13a-nbody-fast.js`: Verlet thích ứng, x-sweep nhanh, Barnes–Hut
+- `14-render-loop-ui.js`: vòng lặp render tối ưu, thích ứng chất lượng, dynamic near, precompile
+- `15-config-panel.js`: hộp cấu hình thiên thể trước khi đặt
+- `16-merger.js`: sáp nhập thiên hà N-body
+- `17-textures-save.js`: shader ảnh bề mặt thật nâng cao, lưu/tải JSON
+- `18-realism.js`: lịch JPL 1800–2050 (bù động lượng MT), Tỉ lệ thật
+- `19-science-charts.js`: đồ thị H–R, khoảng cách, vận tốc, đường cong quay Ngân Hà, xuất CSV
+- `20-kerr-gw.js`: hố đen Kerr & sáp nhập sóng hấp dẫn (`GWSIM.liveSignal`)
+- `21-infall-galaxy.js`: kéo dãn hố đen, thiên hà hút sao, Mặt Trời tự do, khởi chạy `animate()`
+- `22-milkyway.js`: cảnh Ngân Hà tỉ lệ thật (Hernquist + Miyamoto–Nagai + NFW)
+- `23-supernova.js`: siêu tân tinh nhiều giai đoạn + thổi bay khí quyển hành tinh gần
+- `24-impact-fx.js`: hoạt cảnh va chạm & đùn vật chất
+- `25-cinematic.js`: góc quay điện ảnh + thẻ chú thích vật lý tự động
+- `26-rocks.js`: đá 3D instanced
+- `27-shatter.js`: vỡ vỏ hành tinh kiểu Voronoi
+- `28-planet-lab.js`: xưởng tạo hành tinh + sinh texture nền bằng Web Worker
+- `29-habitable-zone.js`: vùng sống được Kopparapu 2013 + trạng thái nung nóng va chạm
+- `30-planet-visual.js`: shader hành tinh tự tạo (địa hình, biển, mây, vành đai, dung nham va chạm)
+- `31-clean-view.js`: khung nhìn gọn & chế độ điện ảnh phím H
+- `32-undo-autosave.js`: hoàn tác/làm lại, tự lưu, ẩn tab, phím tắt, trợ năng
+- `33-audio.js`: tổng hợp âm thanh Web Audio API (nền, va chạm, siêu tân tinh, chirp LIGO)
+- `34-workspace-share.js`: 4 không gian làm việc, chia sẻ URL `#scene=...`, tùy chọn hậu kỳ
+- `35-astrophysics-events.js`: Kilonova, TDE (đĩa bồi tụ + tia phản lực), sáp nhập Hố đen Kerr N-body, Type Ia, Blue Straggler
+- `36-surface-view.js`: góc nhìn đứng trên bề mặt hành tinh/mặt trăng (Surface / Sky View)
+- `37-size-lineup.js`: chế độ xếp hàng so sánh kích thước 1:1 / nén gọn (phím `L`)
+- `38-mobile-touch.js`: ngăn kéo responsive cho Mobile/Tablet & nút kéo độ cao cảm ứng

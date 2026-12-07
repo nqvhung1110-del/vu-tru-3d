@@ -15,13 +15,13 @@
   // ---------- 1. spin mặc định & lớp bọc addBody ----------
   const SPIN_BY_NAME = [[/Sagittarius/i, 0.9], [/TON 618/i, 0.7], [/M87/i, 0.9], [/Cygnus/i, 0.95]];
   const spinFor = (name) => { const h = SPIN_BY_NAME.find(([re]) => re.test(name || '')); return h ? h[1] : 0.5; };
-  const _addBody = addBody;
-  addBody = function (cfg) {
-    const b = _addBody(cfg);
-    b.spin = (b.kind === 'blackhole' || b.kind === 'quasar') ? Math.max(0, Math.min(0.998, cfg.spin !== undefined ? cfg.spin : spinFor(cfg.name))) : 0;
-    b.noDisk = !!cfg.noDisk; b._gw = !!cfg._gw;
-    return b;
-  };
+  HOOKS.bodyAdd('kerr-gw', {
+    after(b, cfg) {
+      if (!b) return;
+      b.spin = (b.kind === 'blackhole' || b.kind === 'quasar') ? Math.max(0, Math.min(0.998, cfg && cfg.spin !== undefined ? cfg.spin : spinFor(cfg && cfg.name))) : 0;
+      b.noDisk = !!(cfg && cfg.noDisk); b._gw = !!(cfg && cfg._gw);
+    }
+  }, 20);
 
   // ---------- 2. bảng thông số Kerr trong bảng kiểm tra ----------
   function iscoOf(a) { const z1 = 1 + Math.cbrt(1 - a * a) * (Math.cbrt(1 + a) + Math.cbrt(1 - a)), z2 = Math.sqrt(3 * a * a + z1 * z1); return 3 + z2 - Math.sqrt((3 - z1) * (3 + z1 + 2 * z2)); }
@@ -45,8 +45,7 @@
     $('kerr-stats').innerHTML = kerrStats(b).map(s => `<div>${s}</div>`).join('');
     $('kerr-a').disabled = !!b._gw;
   }
-  const _syncInsp = syncInspectorInputs;
-  syncInspectorInputs = function (body) { _syncInsp(body); refreshKerrBox(body); };
+  HOOKS.inspectorSync('kerr-gw', refreshKerrBox, 20);
   $('kerr-a').addEventListener('input', (e) => { if (!selectedBody) return; selectedBody.spin = parseFloat(e.target.value); refreshKerrBox(selectedBody); });
   document.querySelectorAll('#bh-real-presets button').forEach(btn => btn.addEventListener('click', () => {
     if (!selectedBody) return; selectedBody.spin = spinFor(btn.dataset.bhname); refreshKerrBox(selectedBody);
@@ -140,6 +139,7 @@
     spawnShockwave(pos, 0x7dd3fc, 70); spawnShockwave(pos, 0xffffff, 28);
     if (gradePass) gradePass.uniforms.uFlash.value = 0.35;
     camShake = Math.max(camShake, 0.7);
+    HOOKS.emit('gw-merger', { Mf, af: g.d.af, fQnm: g.d.w / (2 * Math.PI) / (prm.Mt * TSUN), radiated: (1 - g.d.Mf) * prm.Mt });
     showToast(`🌊 Hợp nhất! Bức xạ ${((1 - g.d.Mf) * prm.Mt).toFixed(1)} M☉c² dưới dạng sóng hấp dẫn — ringdown ở ${(g.d.w / (2 * Math.PI) / (prm.Mt * TSUN)).toFixed(0)} Hz`);
   }
   function updateGW(dt) {
@@ -184,7 +184,7 @@
   for (const [id, key, f] of SL) {
     const el = $(id); el.value = prm[key]; $(id + '-v').textContent = f(prm[key]);
     el.addEventListener('input', () => { prm[key] = parseFloat(el.value); $(id + '-v').textContent = f(prm[key]); });
-    el.addEventListener('change', () => { if (gw) startGW(); });
+    el.addEventListener('change', () => { if (gw) { HOOKS.emit('before-change', 'sửa tham số sóng hấp dẫn', 'user'); startGW(); } });
   }
   $('gw-restart').addEventListener('click', () => { if (gw) startGW(); });
 
@@ -208,5 +208,30 @@
       return [{ id: 'gw-binary', name: 'Cặp hố đen nhị phân', kind: 'blackhole', ref: 'Hố đen A ↔ B', d: a * prm.Mt * KM_PER_MSUN_GEO, v: 299792.458 * Math.pow(a, -0.5), T: NaN, L: NaN, m: prm.Mt }];
     }
   });
-  window.GWSIM = { derive, waveAt, prm, get state() { return gw; }, start: startGW };
+  function liveSignal() {
+    if (!gw) return null;
+    const d = gw.d, T = prm.Mt * TSUN;
+    if (!gw.merged) {
+      const tau = Math.max(1e-3, d.tau0 - gw.tM), a = Math.pow(51.2 * d.eta * tau, 0.25);
+      const freqHz = 2 * Math.pow(a, -1.5) / (2 * Math.PI) / T;
+      const amp = Math.min(1, (d.am / Math.max(d.am, a)));
+      return { merged: false, freqHz, amp, h: waveAt(d, gw.tM) };
+    }
+    const dt = gw.tM - d.tm, decay = Math.exp(-dt / d.taud);
+    const freqHz = d.w / (2 * Math.PI) / T;
+    return { merged: true, freqHz, amp: decay, h: waveAt(d, gw.tM) };
+  }
+  function restoreGW(saved) {
+    if (saved && saved.prm) {
+      Object.assign(prm, saved.prm);
+      for (const [id, key, f] of SL) { const el = $(id); if (el) { el.value = prm[key]; $(id + '-v').textContent = f(prm[key]); } }
+    }
+    startGW();
+    if (gw && saved && isFinite(saved.tM) && saved.tM > 0) {
+      gw.tM = saved.tM;
+      if (gw.tM >= gw.d.tm && !gw.merged) mergeNow(gw);
+      else updateGW(0);
+    }
+  }
+  window.GWSIM = { derive, waveAt, prm, liveSignal, restore: restoreGW, stop: stopGW, get state() { return gw; }, start: startGW };
 })();

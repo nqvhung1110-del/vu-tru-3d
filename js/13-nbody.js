@@ -3,15 +3,22 @@ const SOFT2 = 0.0025;               // làm mềm Plummer ε² (đơn vị cản
 const ETA_DT = 0.05;                // bước ≤ 5% thời gian rơi tự do/băng ngang cục bộ (~125 bước / quỹ đạo tròn)
 const MAX_SUBSTEPS = 240;           // trần số bước/khung hình; vượt thì chạy chậm lại thay vì mất chính xác
 const PHYS_MAX_ADVANCE = 86400 * 45;
-const nb = { cap: 0, n: 0, list: [], x: null, v: null, a: null, m: null, rad: null, dyn: null, rep: null, gal: null,
+const C_SCENE = 299792.458 / (KM_PER_AU / AU_UNITS);   // tốc độ ánh sáng trong đơn vị cảnh/giây (~0.12826)
+const C_SCENE2 = C_SCENE * C_SCENE;
+const nb = { cap: 0, n: 0, list: [], x: null, v: null, a: null, m: null, rad: null, dyn: null, rep: null, gal: null, cmp: null,
   sig: '', sigBase: null, e0: 0, escale: 1, hist: [], maxErr: 0, curErr: 0, sampleAcc: 0, conservative: true,
-  h: 0, steps: 0, achieved: 1, mode: 'verlet' };
+  h: 0, steps: 0, achieved: 1, mode: 'verlet', gr1pn: false };
+function gr1pnEnabled() {
+  if (typeof document === 'undefined') return false;
+  const el = document.getElementById('chk-gr1pn');
+  return !!(el && el.checked);
+}
 function nbEnsure(n) {
   if (n <= nb.cap) return;
   const c = Math.max(n, nb.cap * 2, 32); nb.cap = c;
   nb.x = new Float64Array(c * 3); nb.v = new Float64Array(c * 3); nb.a = new Float64Array(c * 3);
   nb.m = new Float64Array(c); nb.rad = new Float64Array(c);
-  nb.dyn = new Uint8Array(c); nb.rep = new Uint8Array(c); nb.gal = new Uint8Array(c);
+  nb.dyn = new Uint8Array(c); nb.rep = new Uint8Array(c); nb.gal = new Uint8Array(c); nb.cmp = new Uint8Array(c);
 }
 function nbResetBaseline(clear) { nb.sigBase = null; if (clear) { nb.hist.length = 0; nb.maxErr = 0; nb.curErr = 0; } }
 function nbGather(G) {
@@ -26,9 +33,10 @@ function nbGather(G) {
     const d = (b.isPinned || b.isBeingDragged) ? 0 : 1;
     if (d) { v[k] = b.vel.x; v[k + 1] = b.vel.y; v[k + 2] = b.vel.z; } else { v[k] = v[k + 1] = v[k + 2] = 0; }
     m[i] = b.solarMass; rad[i] = b.radius; dyn[i] = d; rep[i] = b.isRepulsor ? 1 : 0; gal[i] = b.kind === 'galaxy' ? 1 : 0;
+    nb.cmp[i] = (b.kind === 'blackhole' || b.kind === 'quasar' || b.kind === 'neutron' || b.kind === 'magnetar') ? 1 : 0;
     msum += b.solarMass; if (b.isPinned) nPin++; if (b.isBeingDragged) nDrag++; if (b.isRepulsor) nRep++;
   }
-  nb.n = n; nb.conservative = nRep === 0;
+  nb.n = n; nb.gr1pn = gr1pnEnabled(); nb.conservative = nRep === 0;
   nb.sig = n + '|' + msum.toPrecision(10) + '|' + nPin + '|' + nDrag + '|' + nRep + '|' + G.toExponential(5);
 }
 function nbAccel(G) {
@@ -45,6 +53,40 @@ function nbAccel(G) {
       const r2 = dx * dx + dy * dy + dz * dz + SOFT2, inv = G / (r2 * Math.sqrt(r2));
       if (di) { const s = m[j] * inv * (rep[j] ? -1 : 1); a[k] += dx * s; a[k + 1] += dy * s; a[k + 2] += dz * s; }
       if (dj) { const s = m[i] * inv * (rep[i] ? -1 : 1); a[l] -= dx * s; a[l + 1] -= dy * s; a[l + 2] -= dz * s; }
+      // Hiệu chỉnh Tương Đối Rộng 1PN (tiến động cận điểm) + 2.5PN (mất năng lượng sóng hấp dẫn cho cặp hố đen / sao neutron)
+      if (nb.gr1pn && !rep[i] && !rep[j]) {
+        const r = Math.sqrt(r2), invC2 = 1 / C_SCENE2;
+        const dvx = nb.v[k] - nb.v[l], dvy = nb.v[k + 1] - nb.v[l + 1], dvz = nb.v[k + 2] - nb.v[l + 2];
+        const v2 = dvx * dvx + dvy * dvy + dvz * dvz;
+        const rdotv = (-dx * dvx - dy * dvy - dz * dvz); // (r_i - r_j) · (v_i - v_j)
+        const mtot = m[i] + m[j];
+        const phiC2 = G * mtot / (r * C_SCENE2);
+        if (phiC2 > 1e-11 || v2 * invC2 > 1e-10) {
+          const cap = Math.min(0.35, Math.max(phiC2, v2 * invC2)); // chặn an toàn tránh phân kỳ ở bước thô
+          const scale1 = inv * invC2 * (cap / Math.max(1e-12, Math.max(phiC2, v2 * invC2)));
+          const radTerm = 4 * G * mtot / r - v2;
+          const velTerm = 4 * rdotv / r2;
+          if (di) {
+            const c1 = m[j] * scale1;
+            a[k] += c1 * (-dx * radTerm + dvx * (velTerm * r2));
+            a[k + 1] += c1 * (-dy * radTerm + dvy * (velTerm * r2));
+            a[k + 2] += c1 * (-dz * radTerm + dvz * (velTerm * r2));
+          }
+          if (dj) {
+            const c2 = m[i] * scale1;
+            a[l] -= c2 * (-dx * radTerm + dvx * (velTerm * r2));
+            a[l + 1] -= c2 * (-dy * radTerm + dvy * (velTerm * r2));
+            a[l + 2] -= c2 * (-dz * radTerm + dvz * (velTerm * r2));
+          }
+          // 2.5PN mất năng lượng bức xạ sóng hấp dẫn cho cặp thiên thể đặc (BH/NS) ở gần nhau
+          if (nb.cmp && nb.cmp[i] && nb.cmp[j] && r < 45) {
+            const mu = (m[i] * m[j]) / Math.max(1e-12, mtot);
+            const damp = Math.min(0.08, 12.8 * Math.pow(G, 2.5) * Math.pow(mtot, 1.5) * mu / (Math.pow(r, 4) * C_SCENE2 * C_SCENE2 * C_SCENE) * 1e6);
+            if (di) { a[k] -= dvx * damp; a[k + 1] -= dvy * damp; a[k + 2] -= dvz * damp; }
+            if (dj) { a[l] += dvx * damp; a[l + 1] += dvy * damp; a[l + 2] += dvz * damp; }
+          }
+        }
+      }
     }
   }
 }
@@ -72,6 +114,21 @@ function nbVerlet(h, G) {                         // kick–drift–kick (a đã
     x[k] += v[k] * h; x[k + 1] += v[k + 1] * h; x[k + 2] += v[k + 2] * h; }
   nbAccel(G);
   for (let i = 0; i < n; i++) if (dyn[i]) { const k = i * 3; v[k] += a[k] * hh; v[k + 1] += a[k + 1] * hh; v[k + 2] += a[k + 2] * hh; }
+}
+// Tích phân đối xứng bậc 4 Yoshida (1990): sai số năng lượng O(h⁴), cho phép bước lớn hơn ~2.4 lần so với Verlet bậc 2
+const Y4_W1 = 1 / (2 - Math.cbrt(2)), Y4_W0 = -Math.cbrt(2) * Y4_W1;
+const Y4_C = [0.5 * Y4_W1, 0.5 * (Y4_W0 + Y4_W1), 0.5 * (Y4_W0 + Y4_W1), 0.5 * Y4_W1];
+const Y4_D = [Y4_W1, Y4_W0, Y4_W1];
+function nbYoshida4(h, G) {
+  const { n, x, v, a, dyn } = nb;
+  for (let s = 0; s < 3; s++) {
+    const ch = Y4_C[s] * h, dh = Y4_D[s] * h;
+    for (let i = 0; i < n; i++) if (dyn[i]) { const k = i * 3; x[k] += v[k] * ch; x[k + 1] += v[k + 1] * ch; x[k + 2] += v[k + 2] * ch; }
+    nbAccel(G);
+    for (let i = 0; i < n; i++) if (dyn[i]) { const k = i * 3; v[k] += a[k] * dh; v[k + 1] += a[k + 1] * dh; v[k + 2] += a[k + 2] * dh; }
+  }
+  const c3 = Y4_C[3] * h;
+  for (let i = 0; i < n; i++) if (dyn[i]) { const k = i * 3; x[k] += v[k] * c3; x[k + 1] += v[k + 1] * c3; x[k + 2] += v[k + 2] * c3; }
 }
 function nbEuler(h, G) {                          // bộ tích phân cũ (Euler nửa ẩn, bước cố định) — giữ lại để so sánh
   nbAccel(G);
@@ -120,13 +177,14 @@ function nbScatter() {
   const { n, x, v, dyn } = nb, list = nb.list;
   for (let i = 0; i < n; i++) if (dyn[i]) { const b = list[i], k = i * 3; b.pos.set(x[k], x[k + 1], x[k + 2]); b.vel.set(v[k], v[k + 1], v[k + 2]); }
 }
-function updateRails(adv, G) {                    // vệ tinh "đi trên ray" quanh hành tinh mẹ (quỹ đạo giải tích, không phải N-body)
+function updateRails(adv, G) {                    // vệ tinh "đi trên ray" quanh hành tinh mẹ (có khối lượng rút gọn & độ nghiêng)
   for (const b of bodies) if (b._rails) {
-    const P = b.parentBody, R = b.orbitRadius, omega = Math.sqrt(G * P.solarMass / Math.pow(R, 3));
+    const P = b.parentBody, R = b.orbitRadius, omega = Math.sqrt(G * (P.solarMass + b.solarMass) / Math.pow(R, 3));
     b.orbitAngle += omega * adv;
     const c = Math.cos(b.orbitAngle), s = Math.sin(b.orbitAngle);
-    b.pos.set(P.pos.x + c * R, P.pos.y, P.pos.z + s * R);
-    b.vel.set(-s * omega * R + P.vel.x, P.vel.y, c * omega * R + P.vel.z);
+    const ci = b.orbitIncl ? Math.cos(b.orbitIncl) : 1, si = b.orbitIncl ? Math.sin(b.orbitIncl) : 0;
+    b.pos.set(P.pos.x + c * R, P.pos.y + s * R * si, P.pos.z + s * R * ci);
+    b.vel.set(-s * omega * R + P.vel.x, c * omega * R * si + P.vel.y, c * omega * R * ci + P.vel.z);
   }
 }
 
@@ -141,6 +199,7 @@ function collisionCounts(bi, bj) {
 function resolveCollision(bi, bj) {
   HOOKS.emit('before-change', 'va chạm ' + bi.name + ' × ' + bj.name, 'auto');
   const big = bi.solarMass >= bj.solarMass ? bi : bj, small = big === bi ? bj : bi;
+  if (window.ASTRO_EVENTS && ASTRO_EVENTS.resolveSpecialCollision(big, small)) return;
   if (bi.kind === 'star' && bj.kind === 'star') { big.solarMass += small.solarMass; removeBody(small); endStarLifecycle(big); return; }
   if (rockyBody(bi) && rockyBody(bj)) { resolveImpact(big, small); return; }
   const tearable = ['planet', 'moon', 'star', 'whitedwarf', 'neutron', 'magnetar'].includes(small.kind);
@@ -170,13 +229,15 @@ function integrateNBody(dtSim, G, dtReal) {
   if (nb.n === 0 || !(eff > 0)) { nb.steps = 0; nb.achieved = 1; return 0; }
   const t0 = performance.now();
   let rem = eff, steps = 0, hit = null;
-  if (nb.mode === 'verlet') {
-    nbAccel(G);
+  if (nb.mode === 'verlet' || nb.mode === 'yoshida4') {
+    const isY4 = nb.mode === 'yoshida4';
+    if (!isY4) nbAccel(G);
     while (rem > eff * 1e-9 && steps < MAX_SUBSTEPS) {
-      const tau = nbTimestep(G);
+      const tau = nbTimestep(G) * (isY4 ? 2.4 : 1.0);
       let h = rem;
       if (isFinite(tau) && tau < rem) h = Math.min(rem, Math.pow(2, Math.floor(Math.log2(Math.max(tau, 1e-3)))));   // lượng tử hoá theo lũy thừa 2 để giảm trôi do bước đổi liên tục
-      nbVerlet(h, G); rem -= h; steps++; nb.h = h;
+      if (isY4) nbYoshida4(h, G); else nbVerlet(h, G);
+      rem -= h; steps++; nb.h = h;
       hit = nbFindCollision(); if (hit) break;
       if ((steps & 15) === 0 && performance.now() - t0 > 9) break;
     }
@@ -198,7 +259,10 @@ function stepPhysics(dt) { HOOKS.runStep(dt, stepPhysicsCore); }
 function stepPhysicsCore(dt) {
   if (isPaused) return;
   const dtSim = dt * timeSpeed;
-  for (const b of bodies) if (b.coolDown > 0) b.coolDown -= dt;
+  for (const b of bodies) {
+    if (b.coolDown > 0) b.coolDown -= dt;
+    if (b.impactHeatK > 0.5) b.impactHeatK *= Math.exp(-dt * 0.045); else if (b.impactHeatK) b.impactHeatK = 0;
+  }
   elapsedSimSeconds += dtSim;
   const dtYears = dtSim / SECONDS_PER_YEAR;
   const G = G_PHYSICAL * gravityMult;
@@ -208,19 +272,27 @@ function stepPhysicsCore(dt) {
   const allowThermal = document.getElementById('chk-thermal').checked;
 
   for (const b of bodies) {
+    if (b.accretionFuel > 0) {
+      b.accretionFuel = Math.max(0, b.accretionFuel - dt * 0.035);
+      if (b.group.userData.diskMat) {
+        b.group.userData.diskMat.uniforms.uFlareBoost.value = Math.max(b.group.userData.diskMat.uniforms.uFlareBoost.value, Math.min(1.6, b.accretionFuel));
+      }
+    }
     if (b.group.userData.diskMat && b.group.userData.diskMat.uniforms.uFlareBoost.value > 0) {
-      b.group.userData.diskMat.uniforms.uFlareBoost.value = Math.max(0, b.group.userData.diskMat.uniforms.uFlareBoost.value - dt * 0.35);
+      const floor = b.accretionFuel ? Math.min(1.4, b.accretionFuel) : 0;
+      b.group.userData.diskMat.uniforms.uFlareBoost.value = Math.max(floor, b.group.userData.diskMat.uniforms.uFlareBoost.value - dt * 0.32);
     }
   }
 
   if (allowStellarEvo) {
     for (let i = bodies.length - 1; i >= 0; i--) {
+      if (i >= bodies.length) continue;
       const b = bodies[i];
-      if (b.kind === 'star') {
+      if (b && b.kind === 'star') {
         b.ageYears += dtYears;
         const lifeRatio = b.ageYears / b.mainSeqLifeYears;
         if (lifeRatio >= 0.88 && !b.isRedGiant) enterRedGiantPhase(b);
-        if (lifeRatio >= 1.0) { endStarLifecycle(b); return; }
+        if (lifeRatio >= 1.0) { endStarLifecycle(b); continue; }
       }
     }
   }
@@ -241,7 +313,9 @@ function stepPhysicsCore(dt) {
   // ---------- thủy triều Roche: chỉ tích lũy ứng suất & biến dạng; KHÔNG còn dịch vị trí giả ----------
   const tidalPrims = allowRoche ? bodies.filter(isTidalCandidate) : [];   // lọc 1 lần: tránh O(n²) lời gọi isTidalPrimary
   for (let i = bodies.length - 1; i >= 0; i--) {
+    if (i >= bodies.length) continue;
     const b = bodies[i];
+    if (!b) continue;
     const isNS = b.kind === 'neutron' || b.kind === 'magnetar';
     if (b.kind !== 'planet' && b.kind !== 'moon' && b.kind !== 'star' && b.kind !== 'whitedwarf' && !isNS) continue;
 
@@ -277,7 +351,16 @@ function stepPhysicsCore(dt) {
           dominantAttractor.group.userData.diskMat.uniforms.uFlareBoost.value, b.tidalStress * 1.2
         );
       }
-      if (b.tidalStress >= 1) { shredPlanet(b, 'tidal', dominantAttractor); return; }
+      // Sao Lùn Trắng / Sao Neutron hút dần lớp vỏ sao lân cận (Roche-lobe overflow -> chạm Chandrasekhar 1.44 M☉ hoặc TOV 2.5 M☉)
+      if ((dominantAttractor.kind === 'whitedwarf' || dominantAttractor.kind === 'neutron' || dominantAttractor.kind === 'magnetar') && b.kind === 'star' && b.solarMass > 0.12) {
+        const dm = Math.min(b.solarMass * 0.08, dt * 0.16 * (0.4 + b.tidalStress));
+        if (dm > 0) {
+          b.solarMass -= dm;
+          updateBodyPhysicalParams(dominantAttractor, dominantAttractor.solarMass + dm, null, true);
+          if (!bodies.includes(dominantAttractor)) continue;
+        }
+      }
+      if (b.tidalStress >= 1) { shredPlanet(b, 'tidal', dominantAttractor); continue; }
     } else {
       b.tidalStress = Math.max(0, b.tidalStress - dt * 0.35);
       const targetMesh = b.group.userData.starMesh || b.group.userData.planetMesh;
@@ -287,7 +370,7 @@ function stepPhysicsCore(dt) {
 
     if ((b.kind === 'planet' || b.kind === 'moon') && allowThermal && !b.isBeingDragged && computeBodyTemperatureK(b) > 3200) {
       shredPlanet(b, 'vaporize');
-      return;
+      continue;
     }
   }
 }

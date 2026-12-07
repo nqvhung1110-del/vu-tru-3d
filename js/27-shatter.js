@@ -2,16 +2,44 @@
 // Cầu được chia thành các mảng kiểu Voronoi; mỗi mảng gồm mặt vỏ + mặt gãy nóng đỏ nối về lõi.
 (function () {
   const PIECES = 30, LIFE = 20;
-  let lastQ = 0, lastColor = '#a8a29e', breaks = [];
+  let lastQ = 0, lastColor = '#a8a29e', lastSecColor = '#57534e', lastEarth = false, lastMapCopy = null, breaks = [];
+  const dummyTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 2;
+    const x = c.getContext('2d'); x.fillStyle = '#94a3b8'; x.fillRect(0, 0, 2, 2);
+    return new THREE.CanvasTexture(c);
+  })();
+  function cloneSurfaceTex(body) {
+    try {
+      const mesh = body && body.group && body.group.userData && body.group.userData.planetMesh;
+      const mat = mesh && mesh.material;
+      const srcTex = mat && mat.uniforms && mat.uniforms.uMap && mat.uniforms.uMap.value;
+      const img = srcTex && srcTex.image;
+      if (!img || !(img.width || img.naturalWidth)) return null;
+      const w = Math.min(1024, img.width || img.naturalWidth), h = Math.min(512, img.height || img.naturalHeight);
+      const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+      cv.getContext('2d').drawImage(img, 0, 0, w, h);
+      const t = new THREE.CanvasTexture(cv);
+      t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+      return t;
+    } catch (e) { return null; }
+  }
   const _outcome = impactOutcome;
   impactOutcome = function () { const o = _outcome.apply(this, arguments); lastQ = o.q; return o; };
-  const _resolve = resolveImpact;
-  resolveImpact = function (big, small) { if (!big._hit && !small._hit) lastColor = (big.cfg && big.cfg.color) || '#a8a29e'; _resolve(big, small); };
+  HOOKS.impact('shatter', (big, small, next) => {
+    if (!big._hit && !small._hit) {
+      lastColor = (big.cfg && big.cfg.color) || '#a8a29e';
+      lastSecColor = (big.cfg && big.cfg.secColor) || '#57534e';
+      lastEarth = !!(big.cfg && big.cfg.texStyle === 'earth');
+      if (lastMapCopy) { lastMapCopy.dispose(); lastMapCopy = null; }
+      lastMapCopy = cloneSurfaceTex(big);
+    }
+    return next(big, small);
+  }, 27);
 
   const vs = `attribute float aIn; varying float vIn; varying vec3 vP, vW;
     void main(){ vIn = aIn; vP = position; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
   const fbmGLSL = `float fbm(vec3 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise3(p); p = p * 2.17 + 1.3; a *= 0.5; } return v; }`;
-  const fs = `uniform float uT; uniform vec3 uColor, uSun, uCore; varying float vIn; varying vec3 vP, vW; ${sharedNoiseGLSL} ${fbmGLSL}
+  const fs = `uniform float uT, uHasMap, uIsEarth; uniform sampler2D uMap; uniform vec3 uColor, uSecColor, uSun, uCore; varying float vIn; varying vec3 vP, vW; ${sharedNoiseGLSL} ${fbmGLSL}
     void main(){
       vec3 n = normalize(cross(dFdx(vW), dFdy(vW)));
       float e = 0.025, h0 = fbm(vP * 11.0);                          // gồ ghề giả bằng nhiễu
@@ -19,7 +47,21 @@
       n = normalize(n - (gr - n * dot(gr, n)) * 7.0);
       float sun = max(dot(n, normalize(uSun - vW)), 0.0), back = max(dot(n, normalize(uCore - vW)), 0.0), heat = exp(-uT * 0.13);
       float g = fbm(vP * 5.0);
-      vec3 rock = mix(uColor * 0.55, vec3(0.16, 0.13, 0.11), vIn) * (0.35 + 1.3 * g * g * 1.6);
+      vec3 pn = normalize(vP);
+      vec3 shellCol;
+      if (uHasMap > 0.5) {
+        vec2 suv = vec2(atan(-pn.z, pn.x) / 6.2831853 + 0.5, asin(clamp(pn.y, -1.0, 1.0)) / 3.14159265 + 0.5);
+        shellCol = texture2D(uMap, suv).rgb * (0.85 + 0.3 * g);
+      } else if (uIsEarth > 0.5) {
+        float land = smoothstep(0.47, 0.54, fbm(pn * 2.8 + 1.4));
+        vec3 ocean = vec3(0.03, 0.16, 0.42), cont = mix(vec3(0.14, 0.36, 0.12), vec3(0.62, 0.50, 0.32), smoothstep(0.4, 0.72, g));
+        shellCol = mix(ocean, cont, land);
+        shellCol = mix(shellCol, vec3(0.92, 0.96, 1.0), smoothstep(0.84, 0.93, abs(pn.y)));
+      } else {
+        shellCol = mix(uSecColor * 0.65, uColor * 0.95, smoothstep(0.25, 0.75, g)) * (0.65 + 0.75 * g);
+      }
+      vec3 innerRock = vec3(0.16, 0.13, 0.11) * (0.35 + 1.3 * g * g * 1.6);
+      vec3 rock = mix(shellCol, innerRock, vIn);
       vec3 c = rock * (0.045 + 1.35 * sun) + vec3(1.0, 0.27, 0.03) * back * heat * 0.45 * (0.3 + g);
       float vein = pow(clamp(1.0 - abs(fbm(vP * 4.5 + g * 2.0) * 2.0 - 0.97), 0.0, 1.0), 24.0);
       float depth = clamp((0.96 - length(vP)) * 2.6, 0.0, 1.0);
@@ -86,7 +128,13 @@
   }
 
   function create(f) {
-    const uni = { uT: f.uT, uColor: { value: new THREE.Color(lastColor) }, uSun: { value: new THREE.Vector3() }, uCore: { value: new THREE.Vector3() } };
+    const ownMap = lastMapCopy; lastMapCopy = null;
+    const uni = {
+      uT: f.uT, uColor: { value: new THREE.Color(lastColor) }, uSecColor: { value: new THREE.Color(lastSecColor) },
+      uHasMap: { value: ownMap ? 1.0 : 0.0 }, uIsEarth: { value: lastEarth ? 1.0 : 0.0 },
+      uMap: { value: ownMap || dummyTex },
+      uSun: { value: new THREE.Vector3() }, uCore: { value: new THREE.Vector3() }
+    };
     const mat = new THREE.ShaderMaterial({ uniforms: uni, vertexShader: vs, fragmentShader: fs, side: THREE.DoubleSide, extensions: { derivatives: true } });
     const axis = f.glow.material.uniforms.uAxis.value;
     const list = chunks().map((c) => {
@@ -108,9 +156,9 @@
     // mảnh-thiên-thể của resolveImpact hiện trễ để không chen ngang cảnh vỡ
     const hidden = bodies.filter(b => b.cfg && b.cfg.typeLabel === 'Mảnh vỡ va chạm' && b.coolDown > 0 && b.group.visible);
     hidden.forEach(b => { b.group.visible = false; });
-    breaks.push({ f, list, mat, hidden, core, dust });
+    breaks.push({ f, list, mat, hidden, core, dust, ownMap });
   }
-  const drop = (b) => { for (const o of [b.core, b.dust]) { scene.remove(o); o.geometry.dispose(); o.material.dispose(); } b.hidden.forEach(x => { x.group.visible = true; }); for (const c of b.list) { scene.remove(c.holder); c.holder.children[0].geometry.dispose(); } b.mat.dispose(); };
+  const drop = (b) => { for (const o of [b.core, b.dust]) { scene.remove(o); o.geometry.dispose(); o.material.dispose(); } b.hidden.forEach(x => { x.group.visible = true; }); for (const c of b.list) { scene.remove(c.holder); c.holder.children[0].geometry.dispose(); } b.mat.dispose(); if (b.ownMap) b.ownMap.dispose(); };
   function place(b) {
     const t = b.f.uT.value, R = b.f.R, star = bodies.find(x => x.kind === 'star');
     b.mat.uniforms.uSun.value.copy(star ? star.pos : camera.position);

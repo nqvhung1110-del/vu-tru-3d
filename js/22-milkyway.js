@@ -94,5 +94,9 @@
     drawLabels(); info();
   }, 22);
   HOOKS.load('milkyway', { before() { stop(); }, after(name) { if (name === 'milkyway') start(); } }, 22);
-  window.MW = { vc, get state() { return mw; } };
+  function restoreMW(saved) {
+    stop(); start();
+    if (mw && saved && isFinite(saved.t)) { mw.t = saved.t; place(); info(); }
+  }
+  window.MW = { vc, restore: restoreMW, stop, get state() { return mw; } };
 })();

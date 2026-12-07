@@ -79,9 +79,12 @@ function hzClassify(d, hz) {
     const rows = bodies.filter(b => b.kind === 'planet').map(p => {
       let s = null, best = -1;
       for (const o of ss) { const f = (o.luminosity || 1) / Math.max(1e-6, p.pos.distanceToSquared(o.pos)); if (f > best) { best = f; s = o; } }
-      const d = p.pos.distanceTo(s.pos) / AU_UNITS, c = LABEL[hzClassify(d, hzBounds(s.luminosity || 1, s.baseTempK || 5778))];
+      const d = p.pos.distanceTo(s.pos) / AU_UNITS, cls = hzClassify(d, hzBounds(s.luminosity || 1, s.baseTempK || 5778));
+      const Tnow = computeBodyTemperatureK(p);
+      const heated = (p.impactHeatK || 0) > 140 && Tnow > 373.15;
+      const c = heated ? ['🔥 Nung nóng (va chạm)', '#fb923c'] : LABEL[cls];
       const m = p.solarMass * EARTH_PER_SUN, R = p.radiusKm / 6371, g = SI.G * p.solarMass * SI.MSUN / Math.pow(p.radiusKm * 1000, 2);
-      return { d, html: `<tr><td>${esc(p.name)}</td><td>${d.toFixed(2)}</td><td style="color:${c[1]}">${c[0]}</td><td>${Math.round(computeBodyTemperatureK(p) - 273.15)} °C</td><td>${m.toPrecision(3)}</td><td>${R.toFixed(2)}</td><td>${g.toFixed(1)}</td></tr>` };
+      return { d, html: `<tr><td>${esc(p.name)}</td><td>${d.toFixed(2)}</td><td style="color:${c[1]}">${c[0]}</td><td>${Math.round(Tnow - 273.15)} °C</td><td>${m.toPrecision(3)}</td><td>${R.toFixed(2)}</td><td>${g.toFixed(1)}</td></tr>` };
     }).sort((a, b) => a.d - b.d);
     html += rows.length ? `<table><tr><th>Hành tinh</th><th>AU</th><th>Vùng</th><th>Nhiệt độ*</th><th>M⊕</th><th>R⊕</th><th>g (m/s²)</th></tr>${rows.map(r => r.html).join('')}</table>` : '<div class="note">Chưa có hành tinh.</div>';
     html += `<div class="note">Biên theo Kopparapu và cs. 2013. *Nhiệt độ là xấp xỉ riêng của app. Nằm trong HZ không bảo đảm có sự sống.${warn ? ' ⚠ Sao ngoài khoảng 2600–7200 K: biên chỉ là ước lượng.' : ''}</div>`;

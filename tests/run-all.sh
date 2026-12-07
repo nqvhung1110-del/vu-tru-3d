@@ -6,6 +6,7 @@ set -u; cd "$(dirname "$0")/.."; export THREE_ROOT="${THREE_ROOT:-/home/claude/v
 for f in js/*.js; do node --check "$f" || { echo "LỖI CÚ PHÁP $f"; exit 1; }; done
 node tests/verify.js            # công thức: Kerr, Roche, xưởng hành tinh, HZ, va chạm góc
 node tests/verify-nbody-fast.js # N-body nhanh == vét cạn; sai số cây Barnes–Hut
+node tests/bench-nbody.js       # benchmark N-body ở 100 / 400 / 1000 / 2000 vật thể
 python3 tests/browser-full.py   # mọi cảnh, shader, HZ, xưởng, va chạm xiên, kéo thả, điện ảnh (ERRORS [] là sạch)
 python3 tests/browser-planetlab.py
 python3 tests/browser-undo.py   # hoàn tác/làm lại, tự lưu, ẩn tab, phím tắt, trợ năng (TỔNG: ĐẠT)

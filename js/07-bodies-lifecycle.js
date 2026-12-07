@@ -1,5 +1,6 @@
 // ==================== THÊM & TIẾN HÓA THIÊN THỂ ====================
-function addBody(cfg) {
+function addBody(cfg) { return HOOKS.runBodyAdd(cfg, addBodyCore); }
+function addBodyCore(cfg) {
   HOOKS.emit('before-change', 'thêm thiên thể', 'user');
   const solarMass = cfg.solarMass !== undefined ? cfg.solarMass : 1;
   const radiusKm = cfg.radiusKm !== undefined
@@ -51,6 +52,10 @@ function addBody(cfg) {
     luminosity: cfg.luminosity !== undefined ? cfg.luminosity : (cfg.kind === 'star' ? Math.pow(solarMass, 3.5) : 0),
     baseTempK: cfg.baseTempK !== undefined ? cfg.baseTempK : (cfg.kind === 'star' ? 5778 * Math.pow(solarMass, 0.5) : 288),
     greenhouseK: cfg.greenhouseK || 0,
+    albedo: cfg.albedo !== undefined ? cfg.albedo : 0.30,
+    internalHeatK: cfg.internalHeatK || 0,
+    impactHeatK: cfg.impactHeatK || 0,
+    orbitIncl: cfg.orbitIncl || 0,
     distStr: cfg.distStr || '1.00 AU',
     redshift: cfg.redshift || null,
     desc: cfg.desc || 'Thiên thể trong vũ trụ mô phỏng.',
@@ -86,6 +91,9 @@ function addBody(cfg) {
 }
 
 function updateBodyPhysicalParams(body, newSolarMass, customRadiusKm = null, autoScaleRadius = true) {
+  return HOOKS.runBodyUpdate(body, newSolarMass, customRadiusKm, autoScaleRadius, updateBodyPhysicalParamsCore);
+}
+function updateBodyPhysicalParamsCore(body, newSolarMass, customRadiusKm = null, autoScaleRadius = true) {
   HOOKS.emit('before-change', 'sửa thông số ' + (body && body.name), 'user');
   body.solarMass = Math.max(1e-9, newSolarMass);
 
@@ -175,7 +183,8 @@ function enterRedGiantPhase(star) {
 // - M < 8 M☉ (như Mặt Trời 1 M☉) -> Tinh Vân Hành Tinh + SAO LÙN TRẮNG (White Dwarf)
 // - 8 <= M < 20 M☉ -> Siêu Tân Tinh + SAO NEUTRON (Pulsar)
 // - M >= 20 M☉ -> Siêu Tân Tinh + HỐ ĐEN (Black Hole)
-function endStarLifecycle(star) {
+function endStarLifecycle(star) { return HOOKS.runStarEnd(star, endStarLifecycleCore); }
+function endStarLifecycleCore(star) {
   HOOKS.emit('before-change', 'sao kết thúc vòng đời', 'auto');
   if (!star) return;
   const pos = star.pos.clone();

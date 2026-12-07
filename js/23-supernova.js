@@ -37,13 +37,13 @@
   }
   const drop = (p) => { scene.remove(p); p.geometry.dispose(); p.material.dispose(); };
 
-  const _end = endStarLifecycle;
-  endStarLifecycle = function (star) {
-    if (!star || star.solarMass < 8) return _end(star);       // sao nhẹ: giữ tinh vân hành tinh như cũ
+  HOOKS.starEnd('supernova', (star, next) => {
+    if (!star || star.solarMass < 8) return next(star);      // sao nhẹ: giữ tinh vân hành tinh như cũ
     if (star._sn) return;
-    star._sn = true; pending.push({ star, t: 0 });
+    star._sn = true; pending.push({ star, t: 0, next });
+    HOOKS.emit('supernova-collapse', { star });
     showToast(`⚠️ Lõi của ${star.name} đang sụp đổ…`);
-  };
+  }, 23);
   function update(dt) {
     if (isPaused) return;
     const h = Math.min(dt, 0.05);
@@ -55,14 +55,24 @@
       s.group.scale.setScalar(s.radius / s.baseRadius * (1 - 0.82 * u * u * u) * (1 + 0.04 * Math.sin(p.t * 45) * u));
       if (u < 1) continue;
       pending.splice(pending.indexOf(p), 1);
-      const pos = s.pos.clone(), R = Math.max(45, Math.min(110, s.radius * 6));
+      const pos = s.pos.clone(), R = Math.max(45, Math.min(110, s.radius * 6)), mStar = s.solarMass, nameStar = s.name;
       const _sw = spawnShockwave;                            // thay 3 quả cầu cũ bằng 2 sóng lệch kích thước
       spawnShockwave = function () {};
-      try { _end(s); } finally { spawnShockwave = _sw; }
+      try { p.next(s); } finally { spawnShockwave = _sw; }
+      // Liên kết chéo: bức xạ & sóng xung kích thổi bay khí quyển và nung nóng hành tinh gần đó
+      for (const b of bodies) {
+        if (b.kind !== 'planet' && b.kind !== 'moon') continue;
+        const d = b.pos.distanceTo(pos);
+        if (d < 240) {
+          b.impactHeatK = Math.min(3100, (b.impactHeatK || 0) + 1900 / (1 + d / 32));
+          if (b.greenhouseK) b.greenhouseK *= Math.min(0.95, 0.25 + (d / 240) * 0.7);
+        }
+      }
       spawnShockwave(pos, 0xffffff, R * 0.6); spawnShockwave(pos, 0x7dd3fc, R * 1.5, false);
       spawnRemnant(pos, R);
       if (gradePass) gradePass.uniforms.uFlash.value = 0.6;
       camShake = Math.max(camShake, 1);
+      HOOKS.emit('supernova-boom', { pos, mass: mStar, name: nameStar, R });
     }
     for (const r of remnants.slice()) {
       r.material.uniforms.uT.value += h; r.rotation.y += h * 0.015;

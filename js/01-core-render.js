@@ -9,14 +9,14 @@ const container = document.getElementById('canvas-container');
 const labelsLayer = document.getElementById('labels-layer');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x010308);
-scene.fog = new THREE.FogExp2(0x010308, 0.00011);
+scene.fog = null;
 
-const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.05, 35000);
+const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.05, 45000);
 camera.position.set(0, 125, 225);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
-const BASE_PR = Math.min(window.devicePixelRatio || 1, 1.5);
+const BASE_PR = Math.min(window.devicePixelRatio || 1, 2.0);
 renderer.setPixelRatio(BASE_PR);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
@@ -43,7 +43,7 @@ const LensShader = {
     // lấy nền theo hướng tia sau khi bị bẻ cong
     vec3 background(vec3 pt, vec3 dir){
       vec4 c = uViewProj * vec4(pt, 1.0);
-      vec3 res;
+      vec3 res = vec3(0.0);
       if (c.w > 0.0) { vec2 uv = c.xy / c.w * 0.5 + 0.5; uv = 1.0 - abs(mod(uv, 2.0) - 1.0); res = texture2D(tDiffuse, uv).rgb; }
       else {
       vec2 s = vec2(atan(dir.z, dir.x), asin(clamp(dir.y, -1.0, 1.0))) * 160.0;
@@ -193,22 +193,40 @@ const LensShader = {
 };
 
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uFlash: { value: 0 } },
+  uniforms: {
+    tDiffuse: { value: null }, uTime: { value: 0 }, uFlash: { value: 0 },
+    uChroma: { value: 0.0008 }, uVignette: { value: 0.16 }, uGrain: { value: 0.003 },
+    uTexel: { value: new THREE.Vector2(1 / Math.max(1, window.innerWidth), 1 / Math.max(1, window.innerHeight)) },
+    uSharp: { value: 0.18 }
+  },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uTime, uFlash; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uTime, uFlash, uChroma, uVignette, uGrain, uSharp;
+    uniform vec2 uTexel; varying vec2 vUv;
     vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main(){
       vec2 c = vUv - 0.5; float d = dot(c, c);
-      vec2 off = c * d * 0.005;
-      vec3 col = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
-      col += vec3(1.0, 0.82, 0.6) * uFlash * (1.0 - d * 1.4);
-      col = aces(col * 1.22);
-      col = pow(col, vec3(0.9));
-      col *= 1.0 - smoothstep(0.18, 0.8, d * 1.7) * 0.5;
-      col += (h(vUv * 1024.0 + uTime) - 0.5) * 0.022;
-      gl_FragColor = vec4(col, 1.0);
+      vec2 off = c * d * uChroma;
+      vec3 center = texture2D(tDiffuse, vUv).rgb;
+      vec3 col = uChroma > 1e-5
+        ? vec3(texture2D(tDiffuse, vUv + off).r, center.g, texture2D(tDiffuse, vUv - off).b)
+        : center;
+      if (uSharp > 0.001) {
+        vec3 blur = 0.25 * (
+          texture2D(tDiffuse, vUv + vec2(uTexel.x, 0.0)).rgb +
+          texture2D(tDiffuse, vUv - vec2(uTexel.x, 0.0)).rgb +
+          texture2D(tDiffuse, vUv + vec2(0.0, uTexel.y)).rgb +
+          texture2D(tDiffuse, vUv - vec2(0.0, uTexel.y)).rgb
+        );
+        col = max(vec3(0.0), col + (col - blur) * uSharp);
+      }
+      col += vec3(1.0, 0.85, 0.65) * uFlash * (1.0 - d * 1.2);
+      col = aces(col * 1.14);
+      col = pow(col, vec3(0.95));
+      col *= 1.0 - smoothstep(0.22, 0.88, d * 1.6) * uVignette;
+      if (uGrain > 0.0001) col += (h(vUv * 1024.0 + uTime) - 0.5) * uGrain;
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
     }`
 };
 try {
@@ -219,12 +237,13 @@ try {
       const opts = { format: THREE.RGBAFormat };
       if (renderer.extensions.has('EXT_color_buffer_float')) opts.type = THREE.HalfFloatType;
       rt = new THREE.WebGLMultisampleRenderTarget(window.innerWidth * pr, window.innerHeight * pr, opts);
-      rt.samples = 2;
+      rt.samples = Math.min(4, renderer.capabilities.maxSamples || 4);
     }
+    renderer.toneMapping = THREE.NoToneMapping; // Tránh double-ACES: GradeShader đảm nhiệm 1 lần ACES chuẩn
     composer = new THREE.EffectComposer(renderer, rt);
     composer.addPass(new THREE.RenderPass(scene, camera));
     lensPass = new THREE.ShaderPass(LensShader); lensPass.enabled = false; composer.addPass(lensPass);
-    bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.8, 0.75, 0.78);
+    bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.52, 0.55, 0.95);
     composer.addPass(bloomPass);
     gradePass = new THREE.ShaderPass(GradeShader);
     gradePass.renderToScreen = true;
@@ -232,7 +251,7 @@ try {
     composer.setPixelRatio(pr);
     composer.setSize(window.innerWidth, window.innerHeight);
   }
-} catch (err) { composer = null; gradePass = null; }
+} catch (err) { composer = null; gradePass = null; renderer.toneMapping = THREE.ACESFilmicToneMapping; }
 
 const controls = new THREE.OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;

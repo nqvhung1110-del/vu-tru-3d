@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vũ Trụ 3D Sandbox — Mô Phỏng Vật Lý Thiên Văn</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div id="canvas-container"></div>
+<div id="labels-layer"></div>
+
+<!-- ==================== TOP HUD ==================== -->
+<div id="top-hud">
+  <div class="hud-group">
+    <div class="brand-title">🌌 VŨ TRỤ 3D SANDBOX</div>
+    <select id="scenario-select" class="hud-select" title="Chọn kịch bản vũ trụ">
+      <option value="solar">☀️ Hệ Mặt Trời & Quỹ Đạo Thực</option>
+      <option value="monsters">👾 Quái Vật Vũ Trụ (Quasar, Magnetar, Khổng Lồ Đỏ)</option>
+      <option value="blackhole">🕳️ Trung Tâm Ngân Hà (Sagittarius A*)</option>
+      <option value="ton618">⚫ Siêu Hố Đen TON 618 (66 Tỷ M☉)</option>
+      <option value="galaxies">🌌 Va Chạm Thiên Hà (Milky Way & M31)</option>
+      <option value="merger">🌠 Sáp Nhập Thiên Hà (N-body)</option>
+      <option value="gwmerger">🌊 Sáp Nhập Hai Hố Đen (Sóng Hấp Dẫn)</option>
+      <option value="kilonova">💥 Sáp Nhập Sao Neutron (Kilonova)</option>
+      <option value="tde">🌀 Hố Đen Xé Ngôi Sao (TDE & Đĩa Bồi Tụ)</option>
+      <option value="milkyway">🌀 Ngân Hà (Tỉ Lệ Thật)</option>
+      <option value="observable">🔭 Vũ Trụ Quan Sát Được (Siêu Đám)</option>
+    </select>
+    <button class="btn" id="btn-reset">↺ Đặt lại</button>
+    <button class="btn" id="btn-save" title="Lưu hệ vũ trụ ra file JSON">💾</button>
+    <button class="btn" id="btn-load" title="Tải file JSON vũ trụ">📂</button>
+    <button class="btn" id="btn-share" title="Tạo link chia sẻ hệ vũ trụ (#scene=...)">🔗</button>
+    <button class="btn" id="btn-sci" title="Mở đồ thị khoa học">📈 Đồ thị</button>
+    <input type="file" id="file-load" accept=".json,application/json" hidden>
+    <button class="btn" id="btn-scale" title="Chuyển kích thước thiên thể giữa dễ nhìn và tỉ lệ thật">👁 Dễ nhìn</button>
+    <span class="jpl-inline">
+      <input type="date" id="jpl-date" class="hud-select" min="1800-01-01" max="2050-12-31" title="Ngày (UTC) theo lịch JPL">
+      <button class="btn" id="btn-jpl" title="Đặt vị trí hành tinh theo ngày thật (JPL)">🛰 JPL</button>
+    </span>
+  </div>
+
+  <div class="hud-group time-controls">
+    <button class="btn" id="btn-pause">⏸ Dừng</button>
+    <button class="btn" data-speed="1">1x Thực</button>
+    <button class="btn active" data-speed="86400">1 ngày/s</button>
+    <button class="btn" data-speed="2592000">1 tháng/s</button>
+    <button class="btn" data-speed="31557600">1 năm/s</button>
+    <button class="btn" data-speed="31557600000000000">1 tỷ năm/s</button>
+  </div>
+
+  <div class="hud-group">
+    <div class="telemetry-pill">
+      <span>Thời Gian Mô Phỏng</span>
+      <strong id="sim-datetime">Năm 2026 • Ngày 1 (00:00:00)</strong>
+    </div>
+    <div class="telemetry-pill">
+      <span>Tuổi Vũ Trụ</span>
+      <strong id="universe-age">13.7870 Tỷ Năm</strong>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== LEFT TOOLBOX PANEL ==================== -->
+<div class="side-panel" id="left-panel">
+  <div>
+    <div class="section-title">Chế Độ Tương Tác</div>
+    <div class="mode-grid">
+      <button class="btn active" id="mode-select">👆 Chọn & Xem</button>
+      <button class="btn" id="mode-drag">✋ Kéo Thả</button>
+      <button class="btn" id="mode-place">📍 Đặt Thiên Thể</button>
+      <button class="btn" id="mode-launch">🏹 Bắn Quỹ Đạo</button>
+    </div>
+  </div>
+
+  <div class="hint-box" id="mode-hint">
+    <b>Click</b> vào Mặt Trời để thử tiến hóa thành <b>Sao Khổng Lồ Đỏ → Tinh Vân → Sao Lùn Trắng</b>!
+  </div>
+
+  <details id="library">
+    <summary class="btn">📚 Thư viện thiên thể</summary>
+    <div class="preset-grid">
+      <button class="btn preset-btn" data-preset="moon">🌑 Mặt Trăng</button>
+      <button class="btn preset-btn active" data-preset="rocky">🌍 Hành Tinh Đá</button>
+      <button class="btn preset-btn" data-preset="gas">🪐 Khí Khổng Lồ</button>
+      <button class="btn preset-btn" data-preset="sun">☀️ Sao 1 M☉</button>
+      <button class="btn preset-btn" data-preset="whitedwarf">⚪ Sao Lùn Trắng</button>
+      <button class="btn preset-btn" data-preset="bluegiant">🔵 Sao Siêu Xanh</button>
+      <button class="btn preset-btn" data-preset="neutron">💫 Pulsar</button>
+      <button class="btn preset-btn" data-preset="blackhole">🕳️ Hố Đen</button>
+      <button class="btn preset-btn" data-preset="quasar">⚡ Quasar</button>
+      <button class="btn preset-btn" data-preset="magnetar">🧲 Magnetar</button>
+      <button class="btn preset-btn" data-preset="hypergiant">🔴 Khổng Lồ Đỏ 2-18</button>
+      <button class="btn preset-btn" data-preset="wormhole">🌀 Lỗ Giun</button>
+      <button class="btn preset-btn" data-preset="galaxy" style="grid-column: span 2;">🌌 Thiên Hà Xoắn Ốc</button>
+    </div>
+  </details>
+
+  <div>
+    <div class="section-title">
+      <span>Hằng Số Hấp Dẫn (G)</span>
+      <span id="grav-val" style="color:#e0f2fe;">1.00x</span>
+    </div>
+    <input type="range" id="grav-slider" min="0.1" max="3.0" step="0.05" value="1.0">
+  </div>
+
+  <div>
+    <div class="section-title">Hiển Thị & Vật Lý</div>
+    <div class="toggle-list">
+      <label class="toggle-item"><span>Lưới Không-Thời Gian 3D</span><input type="checkbox" id="chk-spacetime" checked></label>
+      <label class="toggle-item"><span>Vệt Chuyển Động</span><input type="checkbox" id="chk-trails" checked></label>
+      <label class="toggle-item"><span>Vòng Quỹ Đạo Mẫu</span><input type="checkbox" id="chk-orbits" checked></label>
+      <label class="toggle-item"><span>Nhãn Tên Thiên Thể</span><input type="checkbox" id="chk-labels" checked></label>
+      <label class="toggle-item"><span>Ảnh Bề Mặt Thật (cần mạng)</span><input type="checkbox" id="chk-photo" checked></label>
+      <label class="toggle-item"><span>Tự Vào Quỹ Đạo Khi Đặt</span><input type="checkbox" id="chk-spawn-orbit" checked></label>
+      <label class="toggle-item"><span>Tiến Hóa Sao Tự Động</span><input type="checkbox" id="chk-stellar-evo" checked></label>
+      <label class="toggle-item"><span>Tương Đối Rộng (1PN & Sóng HD)</span><input type="checkbox" id="chk-gr1pn" checked></label>
+      <label class="toggle-item"><span>Hút Thủy Triều Roche</span><input type="checkbox" id="chk-roche" checked></label>
+      <label class="toggle-item"><span>Bốc Hơi Nhiệt (>3.200 K)</span><input type="checkbox" id="chk-thermal" checked></label>
+      <label class="toggle-item"><span>Kéo Dãn Khi Rơi Vào Hố Đen</span><input type="checkbox" id="chk-spaghetti" checked></label>
+      <label class="toggle-item"><span>Thiên Hà Hút Sao</span><input type="checkbox" id="chk-gal-pull" checked></label>
+      <label class="toggle-item"><span>Mặt Trời Tự Do</span><input type="checkbox" id="chk-sun-free" checked></label>
+      <label class="toggle-item"><span>Góc Quay Điện Ảnh</span><input type="checkbox" id="chk-cine" checked></label>
+    </div>
+    <div id="nb-panel">
+      <div class="nb-row"><span>Bộ tích phân</span>
+        <select id="sel-integrator"><option value="verlet">Velocity Verlet (thích ứng)</option><option value="yoshida4">Yoshida bậc 4 (O(h⁴) chính xác cao)</option><option value="euler">Euler nửa ẩn (cũ, để so sánh)</option></select></div>
+      <div class="nb-row"><span>Sai số năng lượng |ΔE/E|</span><b id="nb-err">—</b></div>
+      <canvas id="nb-chart" width="260" height="64"></canvas>
+      <div class="nb-sub" id="nb-info">—</div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== RIGHT INSPECTOR PANEL ==================== -->
+<div class="side-panel hidden" id="right-panel">
+  <div class="insp-header">
+    <div>
+      <h2 id="insp-name">Mặt Trời (Sun)</h2>
+      <div class="insp-subtitle" id="insp-type">Sao dãy chính (G2V)</div>
+    </div>
+    <button class="btn" id="btn-close-insp" style="padding:4px 8px;">✕</button>
+  </div>
+
+  <div class="stat-grid">
+    <div class="stat-card">
+      <div class="k">Khối Lượng</div>
+      <div class="v" id="insp-mass">1.00 M☉</div>
+    </div>
+    <div class="stat-card">
+      <div class="k" id="insp-rad-label">Bán Kính Thực</div>
+      <div class="v" id="insp-radius">696,340 km</div>
+    </div>
+    <div class="stat-card">
+      <div class="k">Nhiệt Độ Bề Mặt</div>
+      <div class="v" id="insp-temp">5,778 K</div>
+    </div>
+    <div class="stat-card">
+      <div class="k">Vận Tốc Quỹ Đạo</div>
+      <div class="v" id="insp-vel">0.00 km/s</div>
+    </div>
+    <div class="stat-card">
+      <div class="k" id="insp-extra-label">Mật Độ Vật Chất</div>
+      <div class="v" id="insp-extra">1.41 g/cm³</div>
+    </div>
+    <div class="stat-card">
+      <div class="k">Khoảng Cách</div>
+      <div class="v" id="insp-dist">Trung tâm</div>
+    </div>
+  </div>
+
+  <div class="evo-box" id="evo-progress-box">
+    <div class="evo-meta">
+      <span id="evo-stage-label">Giai đoạn: Dãy chính</span>
+      <span id="evo-age-label">4.60 tỷ / 10.00 tỷ năm</span>
+    </div>
+    <div class="evo-bar">
+      <div id="evo-bar-fill"></div>
+    </div>
+  </div>
+
+  <div class="desc-box" id="insp-desc">Thông tin chi tiết.</div>
+
+  <div class="real-edit-box">
+    <div class="section-title" style="margin-bottom:0;">Chỉnh Khối Lượng & Bán Kính Thực Tế</div>
+    <div class="control-row">
+      <label><span>Khối Lượng (Tự co giãn kích thước & giếng hấp dẫn):</span></label>
+      <div class="input-group">
+        <input type="number" id="real-mass-input" class="num-input" step="any" min="0.0001">
+        <select id="real-mass-unit" class="hud-select">
+          <option value="earth">M⊕ (Trái Đất)</option>
+          <option value="sun">M☉ (Mặt Trời)</option>
+          <option value="million_sun">Triệu M☉</option>
+          <option value="billion_sun">Tỷ M☉</option>
+        </select>
+      </div>
+      <input type="range" id="real-mass-slider" min="-0.7" max="1.5" step="0.02" value="0">
+    </div>
+
+    <div class="control-row">
+      <label><span id="rad-input-label">Bán Kính Thực:</span></label>
+      <div class="input-group">
+        <input type="number" id="real-rad-input" class="num-input" step="any" min="0.01">
+        <select id="real-rad-unit" class="hud-select">
+          <option value="km">km</option>
+          <option value="au">AU</option>
+          <option value="rsun">R☉ (Bán kính MT)</option>
+          <option value="ly">Năm ánh sáng</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="bh-real-presets" style="display:none;">
+      <div style="font-size:10px; color:var(--text-dim); margin-bottom:4px;">Chuyển nhanh sang Hố Đen có thật:</div>
+      <div class="bh-presets">
+        <button class="btn" data-bhmass="21.2" data-bhunit="sun" data-bhname="Cygnus X-1 (21.2 M☉)">Cygnus X-1 (21 M☉)</button>
+        <button class="btn" data-bhmass="4.3" data-bhunit="million_sun" data-bhname="Sagittarius A* (4.3M M☉)">Sagittarius A* (4.3M)</button>
+        <button class="btn" data-bhmass="6.5" data-bhunit="billion_sun" data-bhname="M87* (6.5 Tỷ M☉)">M87* (6.5 Tỷ M☉)</button>
+        <button class="btn" data-bhmass="66" data-bhunit="billion_sun" data-bhname="TON 618 (66 Tỷ M☉)">TON 618 (66 Tỷ M☉)</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="real-edit-box" id="kerr-box" style="display:none;">
+    <div class="section-title">Hố Đen Quay (Kerr)</div>
+    <label>Spin a*: <b id="kerr-a-v">0</b></label>
+    <input type="range" id="kerr-a" min="0" max="0.998" step="0.001" value="0.5">
+    <div id="kerr-stats"></div>
+  </div>
+
+  <div class="action-grid">
+    <button class="btn btn-primary" id="btn-zoom-to">🔍 Bay Tới Cận Cảnh</button>
+    <button class="btn" id="btn-pin">📌 Ghim Đứng Yên</button>
+    <button class="btn" id="btn-follow">🎯 Khóa Camera</button>
+    <button class="btn" id="btn-reorbit">🔄 Vào Quỹ Đạo</button>
+    <button class="btn" id="btn-skin" style="grid-column: span 2;">🖼️ Dán Ảnh Bề Mặt Từ Máy</button>
+    <input type="file" id="file-skin" accept="image/*" hidden>
+  </div>
+
+  <div class="danger-zone" id="experiment-zone">
+    <div class="danger-zone-title">⚛️ Tiến Hóa Sao & Thí Nghiệm Vật Lý</div>
+    <button class="btn btn-warn" id="btn-red-giant" style="grid-column: span 2; display:none;">🔴 Tiến Hóa → Sao Khổng Lồ Đỏ</button>
+    <button class="btn btn-primary" id="btn-end-star" style="grid-column: span 2; display:none;">⚪ Kết Thúc Vòng Đời → Sao Lùn Trắng</button>
+    <button class="btn btn-warn" id="btn-shatter" style="display:none;">💥 Nổ Vỡ Hành Tinh</button>
+    <button class="btn btn-warn" id="btn-tidal-rip" style="display:none;">🌀 Đưa Vào Vùng Hút Roche</button>
+    <button class="btn btn-danger" id="btn-delete" style="grid-column: span 2;">🗑️ Xóa Khỏi Vũ Trụ</button>
+  </div>
+</div>
+
+<div id="cfg-overlay"><div id="cfg-modal">
+  <h2 id="cfg-title">Cấu hình thiên thể</h2>
+  <div class="cfg-sub">Chỉnh thông số vật lý trước khi đặt. Các chỉ số dẫn xuất bên dưới tự cập nhật.</div>
+  <div id="cfg-body"></div>
+  <div id="cfg-stats"></div>
+  <div class="cfg-actions">
+    <button class="btn" id="cfg-reset">↺ Mặc định</button>
+    <button class="btn" id="cfg-cancel">Hủy</button>
+    <button class="btn active" id="cfg-ok">📍 Xác nhận & đặt</button>
+  </div>
+</div></div>
+<div id="place-chip"><span id="place-chip-text"></span><button class="btn" id="chip-edit">✏️ Sửa thông số</button><button class="btn" id="chip-cancel">✕</button></div>
+<div id="impact-report"><div><b>📊 Báo cáo va chạm</b><button class="btn" id="impact-close">✕</button></div><pre id="impact-body"></pre></div>
+<div id="merger-panel"><div id="merger-stats"></div><div class="mg-grid"><label>Tỉ số khối lượng: <b id="mg-q-v"></b><input type="range" id="mg-q" min="0.1" max="1" step="0.05"></label><label>Cận điểm (kpc): <b id="mg-rp-v"></b><input type="range" id="mg-rp" min="3" max="35" step="1"></label><label>Góc nghiêng đĩa 2 (°): <b id="mg-incl-v"></b><input type="range" id="mg-incl" min="0" max="180" step="5"></label><label>Tốc độ (triệu năm/giây): <b id="mg-rate-v"></b><input type="range" id="mg-rate" min="10" max="250" step="10"></label></div><button class="btn" id="mg-restart">↺ Chạy lại</button></div>
+<div id="gw-panel"><div id="gw-stats"></div><canvas id="gw-wave" width="520" height="110"></canvas><div class="mg-grid"><label>Tổng khối lượng: <b id="gw-mt-v"></b><input type="range" id="gw-mt" min="20" max="150" step="1"></label><label>Tỉ số khối lượng: <b id="gw-q-v"></b><input type="range" id="gw-q" min="0.2" max="1" step="0.05"></label><label>Khoảng cách đầu (GM/c²): <b id="gw-a0-v"></b><input type="range" id="gw-a0" min="7" max="16" step="0.5"></label><label>Tốc độ: <b id="gw-rate-v"></b><input type="range" id="gw-rate" min="0.25" max="3" step="0.25"></label></div><button class="btn" id="gw-restart">↺ Chạy lại</button></div>
+<div id="sci-panel">
+  <div id="sci-head"><b>📈 Đồ thị khoa học</b><span id="sci-meta"></span><button class="btn" id="sci-close">✕</button></div>
+  <div id="sci-tabs" class="sci-row"><button class="btn active" data-tab="hr">Hertzsprung–Russell</button><button class="btn" data-tab="d">Khoảng cách</button><button class="btn" data-tab="v">Vận tốc</button><button class="btn" data-tab="mw">🌀 Đường cong quay</button><button class="btn" id="sci-csv">📥 CSV</button><button class="btn" id="sci-clear">Xóa dữ liệu</button></div>
+  <div class="sci-row" id="sci-ctrl-line"><label><input type="checkbox" id="sci-log" checked> Trục log</label><select id="sci-ref" class="hud-select"></select></div>
+  <canvas id="sci-canvas"></canvas>
+  <div id="sci-legend" class="sci-row"></div>
+  <div id="sci-note"></div>
+</div>
+<div id="mw-info"></div>
+<div id="toast">Thông báo</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
+<script src="vendor/CopyShader.js"></script>
+<script src="vendor/LuminosityHighPassShader.js"></script>
+<script src="vendor/EffectComposer.js"></script>
+<script src="vendor/RenderPass.js"></script>
+<script src="vendor/ShaderPass.js"></script>
+<script src="vendor/UnrealBloomPass.js"></script>
+
+<script src="js/00-hooks.js"></script>
+<script src="js/01-core-render.js"></script>
+<script src="js/02-spacetime-sky.js"></script>
+<script src="js/03-fx-debris.js"></script>
+<script src="js/04-materials.js"></script>
+<script src="js/05-constants-state.js"></script>
+<script src="js/06-mesh-builders.js"></script>
+<script src="js/07-bodies-lifecycle.js"></script>
+<script src="js/08-tidal-world.js"></script>
+<script src="js/09-scenarios.js"></script>
+<script src="js/10-inspector.js"></script>
+<script src="js/11-input-presets.js"></script>
+<script src="js/12-impact-physics.js"></script>
+<script src="js/13-nbody.js"></script>
+<script src="js/13a-nbody-fast.js"></script>
+<script src="js/14-render-loop-ui.js"></script>
+<script src="js/15-config-panel.js"></script>
+<script src="js/16-merger.js"></script>
+<script src="js/17-textures-save.js"></script>
+<script src="js/18-realism.js"></script>
+<script src="js/19-science-charts.js"></script>
+<script src="js/20-kerr-gw.js"></script>
+<script src="js/21-infall-galaxy.js"></script>
+<script src="js/22-milkyway.js"></script>
+<script src="js/23-supernova.js"></script>
+<script src="js/24-impact-fx.js"></script>
+<script src="js/25-cinematic.js"></script>
+<script src="js/26-rocks.js"></script>
+<script src="js/27-shatter.js"></script>
+<script src="js/28-planet-lab.js"></script>
+<script src="js/29-habitable-zone.js"></script>
+<script src="js/30-planet-visual.js"></script>
+<script>
+if (typeof THREE === 'undefined') {
+  document.getElementById('canvas-container').innerHTML =
+    '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#e2e8f0;font-family:system-ui;padding:24px;text-align:center"><div><h2 style="color:#38bdf8;margin-bottom:8px">Không tải được Three.js (đang mất mạng hoặc CDN bị chặn)</h2><p style="color:#94a3b8;font-size:13px">Hãy kết nối Internet hoặc đặt gói <code>three@0.128.0</code> trong thư mục <code>vendor/</code> rồi tải lại trang.</p></div></div>';
+}
+</script>
+<script src="js/31-clean-view.js"></script>
+<script src="js/32-undo-autosave.js"></script>
+<script src="js/33-audio.js"></script>
+<script src="js/34-workspace-share.js"></script>
+<script src="js/35-astrophysics-events.js"></script>
+<script src="js/36-surface-view.js"></script>
+<script src="js/37-size-lineup.js"></script>
+<script src="js/38-mobile-touch.js"></script>
+</body>
+</html>

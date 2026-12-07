@@ -1,18 +1,25 @@
 function createEarthMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uSunPos: { value: new THREE.Vector3() } },
+    uniforms: {
+      uTime: { value: 0 }, uSunPos: { value: new THREE.Vector3() },
+      uSunColor: { value: new THREE.Color(1.0, 0.97, 0.92) }, uImpactHeat: { value: 0 },
+      uOcc0: { value: new THREE.Vector4() }, uOcc1: { value: new THREE.Vector4() }, uSunRad: { value: 9.8 }
+    },
     vertexShader: `
-      uniform vec3 uSunPos; varying vec3 vObj, vSunO, vViewO;
+      uniform vec3 uSunPos; varying vec3 vObj, vSunO, vViewO, vWPos;
       void main(){
         vObj = position; mat3 M = mat3(modelMatrix);
+        vec3 s = max(vec3(length(M[0]), length(M[1]), length(M[2])), vec3(1e-6));
         vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
+        vWPos = wp;
         vec3 Ls = uSunPos - modelMatrix[3].xyz, Vw = cameraPosition - wp;
-        vSunO = vec3(dot(M[0], Ls), dot(M[1], Ls), dot(M[2], Ls));
-        vViewO = vec3(dot(M[0], Vw), dot(M[1], Vw), dot(M[2], Vw));
+        vSunO = vec3(dot(M[0], Ls), dot(M[1], Ls), dot(M[2], Ls)) / s;
+        vViewO = vec3(dot(M[0], Vw), dot(M[1], Vw), dot(M[2], Vw)) / s;
         gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
       }`,
     fragmentShader: `
-      uniform float uTime; varying vec3 vObj, vSunO, vViewO; ${sharedNoiseGLSL}
+      uniform float uTime, uImpactHeat; uniform vec3 uSunColor, uSunPos; varying vec3 vObj, vSunO, vViewO, vWPos;
+      ${sharedNoiseGLSL} ${eclipseShadowGLSL}
       float earthH(vec3 p){
         vec3 w = p * 1.7;
         vec3 q = w + 0.6 * vec3(noise3(w * 1.6 + 3.1), noise3(w * 1.6 + 7.7), noise3(w * 1.6 + 1.3));
@@ -30,7 +37,8 @@ function createEarthMaterial() {
         vec3 P = normalize(vObj), L = normalize(vSunO), V = normalize(vViewO);
         float SEA = 0.545, eps = 0.004;
         float h = earthH(P);
-        vec3 t1 = normalize(cross(P, vec3(0.0, 1.0, 0.01))), t2 = cross(P, t1);
+        vec3 up = abs(P.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+        vec3 t1 = normalize(cross(P, up)), t2 = cross(P, t1);
         float h1 = earthH(normalize(P + t1 * eps)), h2 = earthH(normalize(P + t2 * eps));
         float e = h - SEA;
         float landK = smoothstep(-0.004, 0.006, e);
@@ -55,17 +63,23 @@ function createEarthMaterial() {
         float oceanMask = (1.0 - landK) * (1.0 - ice);
 
         float ngl = dot(P, L), ndl = max(dot(N, L), 0.0);
+        vec3 ecl = eclipseFactor(vWPos, uSunPos);
         float cl = cloudAt(P), cs = cloudAt(normalize(P + L * 0.03));
-        vec3 col = albedo * (0.012 + ndl * 1.1 * mix(1.0, 0.55, cs));
+        vec3 col = albedo * (0.012 + ndl * 1.12 * uSunColor * ecl * mix(1.0, 0.52, cs));
         vec3 H = normalize(L + V);
-        col += vec3(1.0, 0.95, 0.85) * pow(max(dot(N, H), 0.0), 120.0) * 0.9 * oceanMask * (1.0 - cl) * step(0.0, ngl);
-        col += vec3(0.25, 0.5, 0.95) * pow(1.0 - max(dot(P, V), 0.0), 4.0) * 0.55 * smoothstep(-0.2, 0.4, ngl);
-        vec3 cloudCol = vec3(0.95, 0.97, 1.0) * (0.02 + smoothstep(-0.12, 0.7, ngl) * 1.05);
-        col = mix(col, cloudCol, cl * 0.92);
+        col += uSunColor * ecl * pow(max(dot(N, H), 0.0), 130.0) * 0.95 * oceanMask * (1.0 - cl) * step(0.0, ngl);
+        col += vec3(0.25, 0.52, 0.96) * uSunColor * ecl * pow(1.0 - max(dot(P, V), 0.0), 3.8) * 0.55 * smoothstep(-0.2, 0.4, ngl);
+        vec3 cloudCol = vec3(0.96, 0.97, 1.0) * uSunColor * (0.018 + smoothstep(-0.12, 0.7, ngl) * 1.05 * ecl);
+        col = mix(col, cloudCol, cl * 0.90);
         float night = smoothstep(0.05, -0.2, ngl);
         float city = smoothstep(0.55, 0.8, fbm3(P * 11.0 + 4.0)) * smoothstep(0.66, 0.85, noise3(P * 70.0)) * landK * (1.0 - ice) * (1.0 - smoothstep(0.65, 0.85, lat));
-        col += vec3(1.0, 0.72, 0.38) * city * night * (1.0 - cl * 0.85) * 1.6;
-        col += vec3(1.0, 0.45, 0.15) * exp(-ngl * ngl * 36.0) * 0.05 * (cl + oceanMask * 0.5);
+        col += vec3(1.0, 0.72, 0.38) * city * night * (1.0 - cl * 0.85) * 1.55;
+        col += vec3(1.0, 0.45, 0.15) * exp(-ngl * ngl * 36.0) * 0.06 * (cl + oceanMask * 0.5);
+        if (uImpactHeat > 0.01) {
+          float crack = pow(clamp(1.0 - abs(fbm3(P * 7.5 + 2.0) * 2.0 - 1.0), 0.0, 1.0), 4.0);
+          float lava = clamp(uImpactHeat * (0.35 + 0.95 * crack), 0.0, 1.0);
+          col = mix(col, mix(vec3(1.1, 0.24, 0.02), vec3(1.8, 0.85, 0.25), lava), lava * 0.85);
+        }
         gl_FragColor = vec4(col, 1.0);
       }`
   });

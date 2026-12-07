@@ -23,14 +23,15 @@
       float edge = mix(0.74, 0.24, uCover);
       return smoothstep(edge, edge + 0.24, n);
     }`;
-  const VS = `varying vec2 vUv; varying vec3 vP, vN, vT, vB, vS, vV; uniform vec3 uSunPos;
+  const VS = `varying vec2 vUv; varying vec3 vP, vN, vT, vB, vS, vV, vWPos; uniform vec3 uSunPos;
     void main(){ vUv = uv; vP = normalize(position); mat3 M = mat3(modelMatrix);
+      vec3 s2 = max(vec3(dot(M[0], M[0]), dot(M[1], M[1]), dot(M[2], M[2])), vec3(1e-6));
       vec3 t = vec3(position.z, 0.0, -position.x); t = length(t) < 1e-5 ? vec3(1.0, 0.0, 0.0) : normalize(t);
-      vN = normalize(M * vP); vT = normalize(M * t); vB = normalize(M * cross(vP, t));
-      vec4 w = modelMatrix * vec4(position, 1.0); vS = uSunPos - modelMatrix[3].xyz; vV = cameraPosition - w.xyz;
+      vN = normalize(M * (vP / s2)); vT = normalize(M * t); vB = normalize(M * cross(vP, t));
+      vec4 w = modelMatrix * vec4(position, 1.0); vWPos = w.xyz; vS = uSunPos - modelMatrix[3].xyz; vV = cameraPosition - w.xyz;
       gl_Position = projectionMatrix * viewMatrix * w; }`;
-  const FS = `uniform sampler2D uMap, uData; uniform vec3 uAtmo; uniform float uAir; uniform vec2 uTexel;
-    varying vec2 vUv; varying vec3 vP, vN, vT, vB, vS, vV; ${NOISE}
+  const FS = `uniform sampler2D uMap, uData; uniform vec3 uAtmo, uSunColor, uSunPos; uniform float uAir, uImpactHeat; uniform vec2 uTexel;
+    varying vec2 vUv; varying vec3 vP, vN, vT, vB, vS, vV, vWPos; ${NOISE} ${eclipseShadowGLSL}
     void main(){
       vec3 N0 = normalize(vN), T = normalize(vT), B = normalize(vB), L = normalize(vS + vec3(1e-4)), V = normalize(vV), P = normalize(vP);
       vec4 d = texture2D(uData, vUv); float water = d.g;
@@ -47,13 +48,19 @@
       vec3 Lo = vec3(dot(L, T) * pt + dot(L, B) * pb + ndl0 * P);
       float shade = 1.0 - 0.6 * cloudAt(normalize(P + (Lo - P * ndl0) * 0.03));
       if (uRing > 0.5 && abs(Lo.y) > 1e-4) { float k = -P.y / Lo.y; if (k > 0.0) shade *= 1.0 - 0.8 * ringD(length(P.xz + Lo.xz * k)); }   // bóng vành đai
+      vec3 ecl = eclipseFactor(vWPos, uSunPos);
       float term = exp(-ndl0 * ndl0 * 18.0) * uAir;
-      vec3 sunC = mix(vec3(1.0, 0.97, 0.93), vec3(1.0, 0.52, 0.24), clamp(term, 0.0, 1.0));
+      vec3 sunC = mix(uSunColor, vec3(1.0, 0.52, 0.24), clamp(term, 0.0, 1.0)) * ecl;
       vec3 col = a * (0.012 + diff * 1.25 * shade * sunC);
       vec3 H = normalize(L + V); float nh = max(dot(N0, H), 0.0);
       col += sunC * water * day * shade * (pow(nh, 220.0) * 1.1 + pow(nh, 24.0) * 0.12);
       float rim = pow(1.0 - clamp(dot(N0, V), 0.0, 1.0), 2.4);
-      col = mix(col, uAtmo * (0.15 + 0.95 * max(ndl0, 0.0)) * day, clamp(rim * uAir * 0.85 + 0.05 * uAir * day, 0.0, 0.92));
+      col = mix(col, uAtmo * uSunColor * (0.15 + 0.95 * max(ndl0, 0.0)) * day, clamp(rim * uAir * 0.85 + 0.05 * uAir * day, 0.0, 0.92));
+      if (uImpactHeat > 0.01) {
+        float crack = pow(clamp(1.0 - abs(lf(P * 8.0 + uSeed) * 2.0 - 1.0), 0.0, 1.0), 3.6);
+        float lava = clamp(uImpactHeat * (0.35 + 0.95 * crack), 0.0, 1.0);
+        col = mix(col, mix(vec3(1.1, 0.24, 0.02), vec3(1.85, 0.88, 0.26), lava), lava * 0.88);
+      }
       gl_FragColor = vec4(col, 1.0); }`;
   const CFS = `uniform vec3 uCloudColor; varying vec2 vUv; varying vec3 vP, vN, vT, vB, vS, vV; ${NOISE}
     void main(){
@@ -92,13 +99,11 @@
     tex.anisotropy = data.anisotropy = an; tex.wrapS = data.wrapS = THREE.RepeatWrapping;
     for (const t of ud.labTex || []) t.dispose();
     ud.labTex = [tex, data];
-    const shared = { uSunPos: { value: new THREE.Vector3() }, uTime: { value: 0 }, uCover: { value: q.cover }, uBand: { value: q.band }, uSeed: { value: (p.seed % 997) / 31 }, uRing: { value: p.rings ? 1 : 0 } };
+    const shared = { uSunPos: { value: new THREE.Vector3() }, uSunColor: { value: new THREE.Color(1.0, 0.97, 0.92) }, uImpactHeat: { value: 0 }, uOcc0: { value: new THREE.Vector4() }, uOcc1: { value: new THREE.Vector4() }, uSunRad: { value: 9.8 }, uTime: { value: 0 }, uCover: { value: q.cover }, uBand: { value: q.band }, uSeed: { value: (p.seed % 997) / 31 }, uRing: { value: p.rings ? 1 : 0 } };
     const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: Object.assign({
       uMap: { value: tex }, uData: { value: data }, uTexel: { value: new THREE.Vector2(1 / dataCv.width, 1 / dataCv.height) },
       uAtmo: { value: new THREE.Color(atmoHex) }, uAir: { value: q.air } }, shared) });
-    const old = mesh.material;
-    setSurface(b, mat);                                    // js/14 cập nhật uSunPos của surfMat, animatedShaders cập nhật uTime (mây dùng chung)
-    old.dispose(); const i = animatedShaders.indexOf(old); if (i !== -1) animatedShaders.splice(i, 1);
+    setSurface(b, mat);                                    // setSurface đã tự dispose material cũ và gỡ khỏi animatedShaders
     dropExtras(mesh);
     mesh.rotation.order = 'ZYX'; mesh.rotation.z = p.rings ? 0.45 : 0;          // trục nghiêng để thấy vành; quay quanh trục đã nghiêng
     if (p.rings) {

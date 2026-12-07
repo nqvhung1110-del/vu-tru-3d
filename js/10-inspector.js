@@ -8,7 +8,11 @@ function computeBodyTemperatureK(body) {
       flux += (other.luminosity || 0.02) / (auDist * auDist);
     }
   }
-  return 2.725 + (flux > 0 ? 255 * Math.pow(flux, 0.25) : 0) + (body.greenhouseK || 0);
+  const alb = Math.min(0.95, Math.max(0.02, body.albedo !== undefined ? body.albedo : 0.30));
+  const tEq = flux > 0 ? 278.5 * Math.pow((1 - alb) * flux, 0.25) : 0;
+  const ghEff = flux > 0 ? (body.greenhouseK || 0) * Math.min(1.6, Math.pow(flux, 0.25)) : 0;
+  const baseT = Math.pow(Math.pow(2.725, 4) + Math.pow(tEq, 4) + Math.pow(body.internalHeatK || 0, 4), 0.25);
+  return baseT + ghEff + (body.impactHeatK || 0);
 }
 
 function syncInspectorInputs(body) {
@@ -57,6 +61,7 @@ function syncInspectorInputs(body) {
   document.getElementById('rad-input-label').textContent = isBH ? 'Bán Kính Chân Trời Rₛ:' : 'Bán Kính Thực:';
   document.getElementById('btn-pin').classList.toggle('active', body.isPinned);
   document.getElementById('btn-follow').classList.toggle('active', followTarget === body);
+  if (typeof HOOKS !== 'undefined' && HOOKS.runInspectorSync) HOOKS.runInspectorSync(body);
 }
 
 function selectBody(body) {

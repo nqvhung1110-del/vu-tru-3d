@@ -56,6 +56,10 @@ function processDust(dt) {
 function addDust(target, mass) { if (target && mass > 0) dustLedger.push({ target, mass, first: mass }); }
 
 function resolveImpact(big, small) {
+  if (typeof HOOKS !== 'undefined' && HOOKS.runImpact) return HOOKS.runImpact(big, small, resolveImpactCore);
+  return resolveImpactCore(big, small);
+}
+function resolveImpactCore(big, small) {
   const geo = impactGeoOverride || impactGeometry(big, small);
   const vInf = big.vel.clone().sub(small.vel).length() / UNIT_PER_KMS;
   const o = impactOutcome(big.solarMass, big.radiusKm, small.solarMass, small.radiusKm, vInf, geo);
@@ -71,6 +75,10 @@ function resolveImpact(big, small) {
   if (survives) {
     if (!big.isPinned) big.vel.copy(vcm);
     big.coolDown = 8;
+    const heatAdd = Math.min(2500, 220 + o.q * 1150);
+    big.impactHeatK = Math.min(3100, (big.impactHeatK || 0) + heatAdd);
+    if (o.q > 0.35 && big.greenhouseK) big.greenhouseK *= Math.max(0.25, 1 - 0.45 * Math.min(1, o.q));
+    if (o.q > 0.4 && big.cfg && big.cfg.lab && big.cfg.lab.water > 0) big.cfg.lab.water = Math.max(0, +(big.cfg.lab.water * Math.max(0.2, 1 - 0.5 * o.q)).toFixed(3));
     updateBodyPhysicalParams(big, Mt * o.fLR, null, true);
     if (selectedBody === big) syncInspectorInputs(big);
   } else removeBody(big);
@@ -100,6 +108,7 @@ function resolveImpact(big, small) {
   spawnShockwave(pos, o.q > 1 ? 0xfbbf24 : 0xf97316, 8 + Math.min(30, o.q * 14));
   spawnDebrisCloud(pos, vcm, Math.round(25 + Math.min(1, o.q) * 80), [0x94a3b8, 0xd97706, 0xef4444, 0xfde047], 9, 10, null);
   showImpactReport(names, o, Mt, survives, made);
+  if (typeof HOOKS !== 'undefined' && HOOKS.emit) HOOKS.emit('impact-done', { big, small, names, o, Mt, survives, made, pos });
 }
 function resolveHitAndRun(big, small, geo, o, vcm, names) {
   const M = big.solarMass, m = small.solarMass;
@@ -113,11 +122,14 @@ function resolveHitAndRun(big, small, geo, o, vcm, names) {
   if (big.isPinned) small.vel.copy(big.vel).add(vrel);                      // vật ghim đóng vai "tường": không bảo toàn động lượng
   else { small.vel.copy(vcm).addScaledVector(vrel, M / (M + mp)); big.vel.copy(vcm).addScaledVector(vrel, -mp / (M + mp)); }
   small.parentBody = null; big.coolDown = small.coolDown = 8;
+  big.impactHeatK = Math.min(2600, (big.impactHeatK || 0) + 140 + o.q * 600);
+  small.impactHeatK = Math.min(2600, (small.impactHeatK || 0) + 200 + o.q * 800);
   if (lost > 0) { updateBodyPhysicalParams(small, mp, null, true); addDust(big, lost); }
   o.ledger = { remnant: M, projectile: mp, fragments: 0, dust: lost };
   spawnShockwave(contact, 0xf97316, 6);
   spawnDebrisCloud(small.pos.clone(), vcm, 30, [0x94a3b8, 0xd97706, 0xfde047], 7, 8, null);
   showImpactReport(names, o, M + m, true, 0);
+  if (typeof HOOKS !== 'undefined' && HOOKS.emit) HOOKS.emit('impact-done', { big, small, names, o, Mt: M + m, survives: true, made: 0, pos: contact });
 }
 function showImpactReport(names, o, Mt, survives, made) {
   const el = document.getElementById('impact-report');

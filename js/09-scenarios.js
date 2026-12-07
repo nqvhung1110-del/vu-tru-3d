@@ -23,22 +23,22 @@ function loadScenarioCore(name) {
     selectBody(sun);
 
     const planets = [
-      { name: 'Sao Thủy', type: 'Hành tinh đất đá', r: 28, mEarth: 0.055, radKm: 2439, dist: '0.39 AU', gh: 0, col: '#9ca3af', sec: '#4b5563', desc: 'Hành tinh gần Mặt Trời nhất.' },
-      { name: 'Sao Kim', type: 'Hành tinh đất đá', r: 44, mEarth: 0.815, radKm: 6051, dist: '0.72 AU', gh: 410, col: '#eab308', sec: '#a16207', desc: 'Hành tinh nóng nhất Hệ Mặt Trời.' },
-      { name: 'Trái Đất', type: 'Hành tinh đất đá', r: 64, mEarth: 1.0, radKm: 6371, dist: '1.00 AU', gh: 33, tex: 'earth', col: '#38bdf8', sec: '#16a34a', desc: 'Quay đúng 1 vòng / 365,25 ngày ở tốc độ 1x thực tế.', moons: [
-        { name: 'Mặt Trăng (Moon)', d: 6.2, mEarth: 0.0123, radKm: 1737, periodDays: 27.32, col: '#cbd5e1', sec: '#64748b', desc: 'Vệ tinh tự nhiên của Trái Đất.' }
+      { name: 'Sao Thủy', type: 'Hành tinh đất đá', r: 28, mEarth: 0.055, radKm: 2439, dist: '0.39 AU', gh: 0, alb: 0.088, tilt: 0.03, col: '#9ca3af', sec: '#4b5563', desc: 'Hành tinh gần Mặt Trời nhất.' },
+      { name: 'Sao Kim', type: 'Hành tinh đất đá', r: 44, mEarth: 0.815, radKm: 6051, dist: '0.72 AU', gh: 505, alb: 0.76, tilt: 177.4, col: '#eab308', sec: '#a16207', desc: 'Hành tinh nóng nhất Hệ Mặt Trời do hiệu ứng nhà kính cực mạnh (~737 K).' },
+      { name: 'Trái Đất', type: 'Hành tinh đất đá', r: 64, mEarth: 1.0, radKm: 6371, dist: '1.00 AU', gh: 33, alb: 0.306, tilt: 23.44, tex: 'earth', col: '#38bdf8', sec: '#16a34a', desc: 'Quay đúng 1 vòng / 365,25 ngày ở tốc độ 1x thực tế. Trục nghiêng 23,4°.', moons: [
+        { name: 'Mặt Trăng (Moon)', d: 6.2, mEarth: 0.0123, radKm: 1737, periodDays: 27.32, alb: 0.11, incl: 5.14, col: '#cbd5e1', sec: '#64748b', desc: 'Vệ tinh tự nhiên của Trái Đất (nghiêng 5,14°).' }
       ]},
-      { name: 'Sao Hỏa', type: 'Hành tinh đất đá', r: 88, mEarth: 0.107, radKm: 3389, dist: '1.52 AU', gh: 5, col: '#dc2626', sec: '#7f1d1d', desc: 'Hành tinh Đỏ.' },
-      { name: 'Sao Mộc', type: 'Khí khổng lồ', r: 134, mEarth: 317.8, radKm: 69911, dist: '5.20 AU', gh: 15, tex: 'gas', col: '#f59e0b', sec: '#92400e', desc: 'Hành tinh lớn nhất Hệ Mặt Trời.', moons: [
-        { name: 'Vệ tinh Io', d: 14.5, mEarth: 0.015, radKm: 1821, periodDays: 1.77, col: '#fde047', sec: '#ca8a04', desc: 'Vệ tinh núi lửa.' },
-        { name: 'Vệ tinh Europa', d: 19.0, mEarth: 0.008, radKm: 1560, periodDays: 3.55, col: '#e0f2fe', sec: '#7dd3fc', desc: 'Đại dương băng ngầm.' },
-        { name: 'Vệ tinh Ganymede', d: 24.5, mEarth: 0.025, radKm: 2634, periodDays: 7.15, col: '#94a3b8', sec: '#475569', desc: 'Mặt trăng lớn nhất Hệ Mặt Trời.' }
+      { name: 'Sao Hỏa', type: 'Hành tinh đất đá', r: 88, mEarth: 0.107, radKm: 3389, dist: '1.52 AU', gh: 5, alb: 0.25, tilt: 25.19, col: '#dc2626', sec: '#7f1d1d', desc: 'Hành tinh Đỏ với chỏm băng cực và hẻm núi sâu.' },
+      { name: 'Sao Mộc', type: 'Khí khổng lồ', r: 134, mEarth: 317.8, radKm: 69911, dist: '5.20 AU', gh: 15, alb: 0.503, intH: 45, tilt: 3.13, tex: 'gas', col: '#f59e0b', sec: '#92400e', desc: 'Hành tinh lớn nhất Hệ Mặt Trời với Vết Đỏ Lớn.', moons: [
+        { name: 'Vệ tinh Io', d: 14.5, mEarth: 0.015, radKm: 1821, periodDays: 1.77, alb: 0.63, incl: 0.05, col: '#fde047', sec: '#ca8a04', desc: 'Vệ tinh núi lửa.' },
+        { name: 'Vệ tinh Europa', d: 19.0, mEarth: 0.008, radKm: 1560, periodDays: 3.55, alb: 0.67, incl: 0.47, col: '#e0f2fe', sec: '#7dd3fc', desc: 'Đại dương băng ngầm.' },
+        { name: 'Vệ tinh Ganymede', d: 24.5, mEarth: 0.025, radKm: 2634, periodDays: 7.15, alb: 0.43, incl: 0.2, col: '#94a3b8', sec: '#475569', desc: 'Mặt trăng lớn nhất Hệ Mặt Trời.' }
       ]},
-      { name: 'Sao Thổ', type: 'Khí khổng lồ', r: 186, mEarth: 95.2, radKm: 58232, dist: '9.58 AU', gh: 12, tex: 'gas', hasRings: true, col: '#eab308', sec: '#854d0e', desc: 'Sở hữu hệ vành đai băng và vệ tinh Titan.', moons: [
-        { name: 'Vệ tinh Titan', d: 21.0, mEarth: 0.0225, radKm: 2574, periodDays: 15.95, col: '#f59e0b', sec: '#b45309', desc: 'Mặt trăng có khí quyển dày đặc.' }
+      { name: 'Sao Thổ', type: 'Khí khổng lồ', r: 186, mEarth: 95.2, radKm: 58232, dist: '9.58 AU', gh: 12, alb: 0.342, intH: 30, tilt: 26.73, tex: 'gas', hasRings: true, col: '#eab308', sec: '#854d0e', desc: 'Sở hữu hệ vành đai băng nghiêng 26,7° và vệ tinh Titan.', moons: [
+        { name: 'Vệ tinh Titan', d: 21.0, mEarth: 0.0225, radKm: 2574, periodDays: 15.95, alb: 0.22, incl: 0.35, col: '#f59e0b', sec: '#b45309', desc: 'Mặt trăng có khí quyển dày đặc.' }
       ]},
-      { name: 'Sao Thiên Vương', type: 'Băng khổng lồ', r: 232, mEarth: 14.5, radKm: 25362, dist: '19.2 AU', gh: 8, tex: 'gas', col: '#7dd3fc', sec: '#0284c7', desc: 'Trục tự quay nghiêng 98 độ.' },
-      { name: 'Sao Hải Vương', type: 'Băng khổng lồ', r: 274, mEarth: 17.1, radKm: 24622, dist: '30.1 AU', gh: 10, tex: 'gas', col: '#2563eb', sec: '#1e3a8a', desc: 'Hành tinh xa Mặt Trời nhất.' }
+      { name: 'Sao Thiên Vương', type: 'Băng khổng lồ', r: 232, mEarth: 14.5, radKm: 25362, dist: '19.2 AU', gh: 8, alb: 0.30, intH: 10, tilt: 97.77, tex: 'gas', col: '#7dd3fc', sec: '#0284c7', desc: 'Trục tự quay nghiêng 97,8 độ.' },
+      { name: 'Sao Hải Vương', type: 'Băng khổng lồ', r: 274, mEarth: 17.1, radKm: 24622, dist: '30.1 AU', gh: 10, alb: 0.29, intH: 22, tilt: 28.32, tex: 'gas', col: '#2563eb', sec: '#1e3a8a', desc: 'Hành tinh xa Mặt Trời nhất với gió siêu thanh.' }
     ];
 
     planets.forEach((p, idx) => {
@@ -49,7 +49,7 @@ function loadScenarioCore(name) {
       const planetBody = addBody({
         name: p.name, typeLabel: p.type, kind: 'planet',
         solarMass: p.mEarth / EARTH_PER_SUN, radiusKm: p.radKm,
-        distStr: p.dist, greenhouseK: p.gh,
+        distStr: p.dist, greenhouseK: p.gh, albedo: p.alb, internalHeatK: p.intH || 0, axialTiltDeg: p.tilt || 0,
         texStyle: p.tex || 'rocky', hasRings: p.hasRings || false, color: p.col, secColor: p.sec, desc: p.desc,
         x: pos.x, y: 0, z: pos.z, vx: vel.x, vy: 0, vz: vel.z
       });
@@ -64,6 +64,7 @@ function loadScenarioCore(name) {
             solarMass: m.mEarth / EARTH_PER_SUN, radiusKm: m.radKm,
             distStr: `Quỹ đạo ${m.periodDays} ngày quanh ${p.name}`,
             color: m.col, secColor: m.sec, desc: m.desc,
+            albedo: m.alb, orbitIncl: (m.incl || 0) * Math.PI / 180,
             parentBody: planetBody, orbitRadius: m.d, orbitAngle: mAng,
             x: mPos.x, y: 0, z: mPos.z, vx: mVel.x, vy: 0, vz: mVel.z
           });
@@ -191,6 +192,50 @@ function loadScenarioCore(name) {
         x: g.x, y: g.y, z: g.zPos, isPinned: true
       });
     });
+
+  } else if (name === 'kilonova') {
+    camera.position.set(0, 75, 130);
+    controls.target.set(0, 0, 0);
+    sunLight.intensity = 1.6;
+    const chkGR = document.getElementById('chk-gr1pn'); if (chkGR) chkGR.checked = true;
+    const sep = 26, m1 = 1.48, m2 = 1.35, Mt = m1 + m2;
+    const vOrb = Math.sqrt(G_PHYSICAL * gravityMult * Mt / sep) * 0.86; // hơi dưới tốc độ tròn để xoáy nhanh vào nhau
+    const ns1 = addBody({
+      name: 'Pulsar A (1.48 M☉)', typeLabel: 'Sao Neutron nhị phân', kind: 'neutron',
+      solarMass: m1, baseTempK: 950000, color: '#38bdf8',
+      desc: 'Hai sao Neutron đang xoáy vào nhau do mất năng lượng sóng hấp dẫn (2.5PN). Khi va chạm sẽ bùng nổ KILONOVA, bắn tia Gamma (sGRB) và sụp đổ thành Hố Đen Kerr!',
+      x: -sep * (m2 / Mt), y: 0, z: 0, vx: 0, vy: 0, vz: vOrb * (m2 / Mt)
+    });
+    addBody({
+      name: 'Magnetar B (1.35 M☉)', typeLabel: 'Sao Từ nhị phân', kind: 'magnetar',
+      solarMass: m2, baseTempK: 1300000, color: '#e879f9',
+      desc: 'Sao Từ đồng hành trong hệ nhị phân sắp hợp nhất thành Kilonova.',
+      x: sep * (m1 / Mt), y: 0, z: 0, vx: 0, vy: 0, vz: -vOrb * (m1 / Mt)
+    });
+    selectBody(ns1);
+    showToast('💥 Hệ nhị phân Sao Neutron đang xoáy vào nhau — chuẩn bị chứng kiến Kilonova!');
+
+  } else if (name === 'tde') {
+    camera.position.set(0, 95, 195);
+    controls.target.set(0, 0, 0);
+    sunLight.intensity = 1.8;
+    const bh = addBody({
+      name: 'Hố Đen Ngủ Yên (10 Triệu M☉)', typeLabel: 'Hố đen siêu khối lượng (chưa có đĩa)', kind: 'blackhole',
+      solarMass: 1e7, spin: 0.72, noDisk: true, isPinned: true, color: '#f97316',
+      desc: 'Hố đen ban đầu không có đĩa bồi tụ. Khi xé toạc ngôi sao Khổng Lồ Đỏ đi vào giới hạn Roche, vật chất sao sẽ tạo thành ĐĨA BỒI TỤ rực sáng & Tia Phản Lực tương đối tính (TDE)!',
+      x: 0, y: 0, z: 0
+    });
+    const starPos = new THREE.Vector3(105, 4, 24);
+    const vCirc = computeCircularOrbitVelocity(starPos, bh);
+    // Quỹ đạo lệch tâm lao sát vùng Roche của hố đen
+    const victim = addBody({
+      name: 'Sao Khổng Lồ Đỏ (3.5 M☉)', typeLabel: 'Sao bị hút TDE', kind: 'star',
+      solarMass: 3.5, isRedGiant: true, giantExpansion: 32, baseTempK: 3300, color: '#ea580c',
+      desc: 'Đang lao vào bán kính Roche của Hố Đen ngủ yên — lớp vỏ khí sẽ bị kéo dãn và xé toạc tạo đĩa bồi tụ.',
+      x: starPos.x, y: starPos.y, z: starPos.z, vx: vCirc.x * 0.42, vy: 0, vz: vCirc.z * 0.42
+    });
+    selectBody(victim);
+    showToast('🌀 Quan sát Sao Khổng Lồ Đỏ lao vào bán kính Roche của Hố Đen ngủ yên tạo Đĩa Bồi Tụ (TDE)!');
   }
 }
 

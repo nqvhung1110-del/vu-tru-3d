@@ -75,12 +75,11 @@
   }
   const drop = (f) => { for (const o of [f.pts, f.glow]) { scene.remove(o); o.geometry.dispose(); o.material.dispose(); } };
 
-  const _impact = resolveImpact;
-  resolveImpact = function (big, small) {
+  HOOKS.impact('impact-fx', (big, small, next) => {
     if (big._hit || small._hit) return;
     const axis = small.pos.clone().sub(big.pos); if (axis.lengthSq() < 1e-9) axis.set(1, 0, 0);
     const geo = impactGeometry(big, small);
-    const h = { big, small, t: 0, from: axis.length(), axis: axis.normalize(), pins: [big.isPinned, small.isPinned], geo };
+    const h = { big, small, t: 0, from: axis.length(), axis: axis.normalize(), pins: [big.isPinned, small.isPinned], geo, next };
     if (geo.sinT > 0.06 && geo.vhat) {                      // va xiên: đạn đi thẳng theo quỹ đạo tương đối tới điểm chạm sâu nhất
       const b = Math.min(geo.b, geo.sum * 0.999);
       h.ob = { rel0: geo.rel.clone(), pend: geo.perp.clone().multiplyScalar(geo.sinT > geo.bcrit ? b : Math.min(b, big.radius * 0.75)) };
@@ -88,7 +87,7 @@
     }
     big._hit = small._hit = true; big.isPinned = small.isPinned = true; small.parentBody = null;
     hits.push(h);
-      };
+  }, 24);
   HOOKS.vetoCollide('impact', (a, b) => !!(a._hit || b._hit));
   HOOKS.vetoTidal('impact', (v) => !!v._hit);
 
@@ -119,7 +118,7 @@
       const sw = spawnShockwave, sc = spawnDebrisCloud;      // bỏ vỏ cầu và đám hạt kiểu cũ
       spawnShockwave = spawnDebrisCloud = function () {};
       impactGeoOverride = h.geo;
-      try { _impact(big, small); } finally { impactGeoOverride = null; spawnShockwave = sw; spawnDebrisCloud = sc; }
+      try { h.next(big, small); } finally { impactGeoOverride = null; spawnShockwave = sw; spawnDebrisCloud = sc; }
       const left = bodies.includes(big) ? big : null;
       spawn(center, h.axis, left ? left.radius * 1.03 : R, left);
       for (const b of bodies) if (!before.has(b)) b.pos.y += (Math.random() - 0.5) * R;   // bớt cảm giác xếp vòng đều

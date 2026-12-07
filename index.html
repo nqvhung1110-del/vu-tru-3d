@@ -23,17 +23,22 @@
       <option value="galaxies">🌌 Va Chạm Thiên Hà (Milky Way & M31)</option>
       <option value="merger">🌠 Sáp Nhập Thiên Hà (N-body)</option>
       <option value="gwmerger">🌊 Sáp Nhập Hai Hố Đen (Sóng Hấp Dẫn)</option>
+      <option value="kilonova">💥 Sáp Nhập Sao Neutron (Kilonova)</option>
+      <option value="tde">🌀 Hố Đen Xé Ngôi Sao (TDE & Đĩa Bồi Tụ)</option>
       <option value="milkyway">🌀 Ngân Hà (Tỉ Lệ Thật)</option>
       <option value="observable">🔭 Vũ Trụ Quan Sát Được (Siêu Đám)</option>
     </select>
     <button class="btn" id="btn-reset">↺ Đặt lại</button>
-    <button class="btn" id="btn-save">💾 Lưu</button>
-    <button class="btn" id="btn-load">📂 Tải</button>
-    <button class="btn" id="btn-sci">📈 Đồ thị</button>
+    <button class="btn" id="btn-save" title="Lưu hệ vũ trụ ra file JSON">💾</button>
+    <button class="btn" id="btn-load" title="Tải file JSON vũ trụ">📂</button>
+    <button class="btn" id="btn-share" title="Tạo link chia sẻ hệ vũ trụ (#scene=...)">🔗</button>
+    <button class="btn" id="btn-sci" title="Mở đồ thị khoa học">📈 Đồ thị</button>
     <input type="file" id="file-load" accept=".json,application/json" hidden>
-    <button class="btn" id="btn-scale" title="Chuyển kích thước thiên thể giữa dễ nhìn và tỉ lệ thật">👁 Tỉ lệ: Dễ nhìn</button>
-    <input type="date" id="jpl-date" class="hud-select" min="1800-01-01" max="2050-12-31" title="Ngày (UTC) theo lịch JPL">
-    <button class="btn" id="btn-jpl" title="Đặt vị trí hành tinh theo ngày thật">🛰 Đặt theo ngày (JPL)</button>
+    <button class="btn" id="btn-scale" title="Chuyển kích thước thiên thể giữa dễ nhìn và tỉ lệ thật">👁 Dễ nhìn</button>
+    <span class="jpl-inline">
+      <input type="date" id="jpl-date" class="hud-select" min="1800-01-01" max="2050-12-31" title="Ngày (UTC) theo lịch JPL">
+      <button class="btn" id="btn-jpl" title="Đặt vị trí hành tinh theo ngày thật (JPL)">🛰 JPL</button>
+    </span>
   </div>
 
   <div class="hud-group time-controls">
@@ -110,6 +115,7 @@
       <label class="toggle-item"><span>Ảnh Bề Mặt Thật (cần mạng)</span><input type="checkbox" id="chk-photo" checked></label>
       <label class="toggle-item"><span>Tự Vào Quỹ Đạo Khi Đặt</span><input type="checkbox" id="chk-spawn-orbit" checked></label>
       <label class="toggle-item"><span>Tiến Hóa Sao Tự Động</span><input type="checkbox" id="chk-stellar-evo" checked></label>
+      <label class="toggle-item"><span>Tương Đối Rộng (1PN & Sóng HD)</span><input type="checkbox" id="chk-gr1pn" checked></label>
       <label class="toggle-item"><span>Hút Thủy Triều Roche</span><input type="checkbox" id="chk-roche" checked></label>
       <label class="toggle-item"><span>Bốc Hơi Nhiệt (>3.200 K)</span><input type="checkbox" id="chk-thermal" checked></label>
       <label class="toggle-item"><span>Kéo Dãn Khi Rơi Vào Hố Đen</span><input type="checkbox" id="chk-spaghetti" checked></label>
@@ -119,7 +125,7 @@
     </div>
     <div id="nb-panel">
       <div class="nb-row"><span>Bộ tích phân</span>
-        <select id="sel-integrator"><option value="verlet">Velocity Verlet (thích ứng)</option><option value="euler">Euler nửa ẩn (cũ, để so sánh)</option></select></div>
+        <select id="sel-integrator"><option value="verlet">Velocity Verlet (thích ứng)</option><option value="yoshida4">Yoshida bậc 4 (O(h⁴) chính xác cao)</option><option value="euler">Euler nửa ẩn (cũ, để so sánh)</option></select></div>
       <div class="nb-row"><span>Sai số năng lượng |ΔE/E|</span><b id="nb-err">—</b></div>
       <canvas id="nb-chart" width="260" height="64"></canvas>
       <div class="nb-sub" id="nb-info">—</div>
@@ -259,7 +265,7 @@
 <div id="gw-panel"><div id="gw-stats"></div><canvas id="gw-wave" width="520" height="110"></canvas><div class="mg-grid"><label>Tổng khối lượng: <b id="gw-mt-v"></b><input type="range" id="gw-mt" min="20" max="150" step="1"></label><label>Tỉ số khối lượng: <b id="gw-q-v"></b><input type="range" id="gw-q" min="0.2" max="1" step="0.05"></label><label>Khoảng cách đầu (GM/c²): <b id="gw-a0-v"></b><input type="range" id="gw-a0" min="7" max="16" step="0.5"></label><label>Tốc độ: <b id="gw-rate-v"></b><input type="range" id="gw-rate" min="0.25" max="3" step="0.25"></label></div><button class="btn" id="gw-restart">↺ Chạy lại</button></div>
 <div id="sci-panel">
   <div id="sci-head"><b>📈 Đồ thị khoa học</b><span id="sci-meta"></span><button class="btn" id="sci-close">✕</button></div>
-  <div id="sci-tabs" class="sci-row"><button class="btn active" data-tab="hr">Hertzsprung–Russell</button><button class="btn" data-tab="d">Khoảng cách</button><button class="btn" data-tab="v">Vận tốc</button><button class="btn" id="sci-csv">📥 CSV</button><button class="btn" id="sci-clear">Xóa dữ liệu</button></div>
+  <div id="sci-tabs" class="sci-row"><button class="btn active" data-tab="hr">Hertzsprung–Russell</button><button class="btn" data-tab="d">Khoảng cách</button><button class="btn" data-tab="v">Vận tốc</button><button class="btn" data-tab="mw">🌀 Đường cong quay</button><button class="btn" id="sci-csv">📥 CSV</button><button class="btn" id="sci-clear">Xóa dữ liệu</button></div>
   <div class="sci-row" id="sci-ctrl-line"><label><input type="checkbox" id="sci-log" checked> Trục log</label><select id="sci-ref" class="hud-select"></select></div>
   <canvas id="sci-canvas"></canvas>
   <div id="sci-legend" class="sci-row"></div>
@@ -309,7 +315,19 @@
 <script src="js/28-planet-lab.js"></script>
 <script src="js/29-habitable-zone.js"></script>
 <script src="js/30-planet-visual.js"></script>
+<script>
+if (typeof THREE === 'undefined') {
+  document.getElementById('canvas-container').innerHTML =
+    '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#e2e8f0;font-family:system-ui;padding:24px;text-align:center"><div><h2 style="color:#38bdf8;margin-bottom:8px">Không tải được Three.js (đang mất mạng hoặc CDN bị chặn)</h2><p style="color:#94a3b8;font-size:13px">Hãy kết nối Internet hoặc đặt gói <code>three@0.128.0</code> trong thư mục <code>vendor/</code> rồi tải lại trang.</p></div></div>';
+}
+</script>
 <script src="js/31-clean-view.js"></script>
 <script src="js/32-undo-autosave.js"></script>
+<script src="js/33-audio.js"></script>
+<script src="js/34-workspace-share.js"></script>
+<script src="js/35-astrophysics-events.js"></script>
+<script src="js/36-surface-view.js"></script>
+<script src="js/37-size-lineup.js"></script>
+<script src="js/38-mobile-touch.js"></script>
 </body>
 </html>

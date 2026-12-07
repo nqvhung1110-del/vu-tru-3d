@@ -1,22 +1,42 @@
-// ==================== BỀ MẶT THỦ TỤC (nét ở mọi mức zoom) ====================
-function createPlanetSurfaceMaterial(style, baseHex, secHex, seed) {
+// ==================== BỀ MẶT THỦ TỤC (nét ở mọi mức zoom, phân biệt kiểu hành tinh) ====================
+// planetType: 0 đá chung, 1 Sao Mộc (Vết Đỏ Lớn), 2 Sao Thổ (dải mịn), 3 Băng khổng lồ (Thiên/Hải Vương), 4 Sao Kim (mây dày), 5 Sao Hỏa (chỏm băng & hẻm núi)
+function inferPlanetType(cfg) {
+  if (cfg.planetType !== undefined) return cfg.planetType;
+  const n = (cfg.name || '').toLowerCase();
+  if (n.includes('mộc') || n.includes('jupiter')) return 1;
+  if (n.includes('thổ') || n.includes('saturn')) return 2;
+  if (n.includes('thiên vương') || n.includes('hải vương') || n.includes('uranus') || n.includes('neptune')) return 3;
+  if (n.includes('kim') || n.includes('venus')) return 4;
+  if (n.includes('hỏa') || n.includes('mars')) return 5;
+  return cfg.texStyle === 'gas' ? 2 : 0;
+}
+function createPlanetSurfaceMaterial(style, baseHex, secHex, seed, opts = {}) {
+  const pType = opts.planetType !== undefined ? opts.planetType : (style === 'gas' ? 2 : 0);
   return new THREE.ShaderMaterial({
-    uniforms: { uSunPos: { value: new THREE.Vector3() }, uC1: { value: new THREE.Color(baseHex || '#94a3b8') }, uC2: { value: new THREE.Color(secHex || '#64748b') }, uSeed: { value: seed }, uTime: { value: 0 } },
+    uniforms: {
+      uSunPos: { value: new THREE.Vector3() }, uSunColor: { value: new THREE.Color(1.0, 0.97, 0.92) },
+      uC1: { value: new THREE.Color(baseHex || '#94a3b8') }, uC2: { value: new THREE.Color(secHex || '#64748b') },
+      uSeed: { value: seed }, uTime: { value: 0 },
+      uPlanetType: { value: pType }, uHasRings: { value: opts.hasRings ? 1.0 : 0.0 }, uImpactHeat: { value: 0.0 },
+      uOcc0: { value: new THREE.Vector4() }, uOcc1: { value: new THREE.Vector4() }, uSunRad: { value: 9.8 }
+    },
     defines: style === 'gas' ? { GAS: 1 } : {},
     extensions: { derivatives: true },
     vertexShader: `
-      uniform vec3 uSunPos; varying vec3 vObj, vSunO, vViewO;
+      uniform vec3 uSunPos; varying vec3 vObj, vSunO, vViewO, vWPos;
       void main(){
         vObj = position; mat3 M = mat3(modelMatrix);
+        vec3 s = max(vec3(length(M[0]), length(M[1]), length(M[2])), vec3(1e-6));
         vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
+        vWPos = wp;
         vec3 Ls = uSunPos - modelMatrix[3].xyz, Vw = cameraPosition - wp;
-        vSunO = vec3(dot(M[0], Ls), dot(M[1], Ls), dot(M[2], Ls));
-        vViewO = vec3(dot(M[0], Vw), dot(M[1], Vw), dot(M[2], Vw));
+        vSunO = vec3(dot(M[0], Ls), dot(M[1], Ls), dot(M[2], Ls)) / s;
+        vViewO = vec3(dot(M[0], Vw), dot(M[1], Vw), dot(M[2], Vw)) / s;
         gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
       }`,
     fragmentShader: `
-      uniform vec3 uC1, uC2; uniform float uSeed, uTime; varying vec3 vObj, vSunO, vViewO; ${sharedNoiseGLSL}
-      // fbm tự lược bỏ các tầng nhỏ hơn 1 pixel để không bị nhấp nháy/răng cưa
+      uniform vec3 uC1, uC2, uSunColor, uSunPos; uniform float uSeed, uTime, uPlanetType, uHasRings, uImpactHeat;
+      varying vec3 vObj, vSunO, vViewO, vWPos; ${sharedNoiseGLSL} ${eclipseShadowGLSL}
       float dfbm(vec3 p, float px){
         float v = 0.0, a = 0.5;
         for (int i = 0; i < 8; i++) { v += a * mix(noise3(p), 0.5, smoothstep(0.35, 1.0, px)); p = p * 2.03 + vec3(5.2, 1.3, 8.1); px *= 2.03; a *= 0.5; }
@@ -38,39 +58,95 @@ function createPlanetSurfaceMaterial(style, baseHex, secHex, seed) {
         vec3 p = P + uSeed;
         return dfbm(p * 3.0, px * 3.0) * 0.9 + craters(p * 4.0, px * 4.0) * 0.20 + craters(p * 11.0 + 3.0, px * 11.0) * 0.10 + craters(p * 29.0 + 7.0, px * 29.0) * 0.045;
       }
+      float saturnRingShadow(vec3 P, vec3 L){
+        if (uHasRings < 0.5 || abs(L.y) < 1e-4) return 1.0;
+        float k = -P.y / L.y;
+        if (k <= 0.0) return 1.0;
+        float r = length(P.xz + L.xz * k);
+        if (r < 1.35 || r > 2.40) return 1.0;
+        float t = (r - 1.35) / 1.05;
+        float d = 0.65 + 0.35 * sin(r * 42.0);
+        d *= 1.0 - 0.88 * (smoothstep(0.60, 0.62, t) - smoothstep(0.67, 0.69, t));
+        d *= smoothstep(0.0, 0.07, t) * (1.0 - smoothstep(0.93, 1.0, t));
+        return 1.0 - 0.78 * clamp(d, 0.0, 1.0);
+      }
       void main(){
         vec3 P = normalize(vObj), L = normalize(vSunO + vec3(1e-4, 2e-4, 1e-4)), V = normalize(vViewO);
         float px = length(fwidth(P));
         float ngl = dot(P, L);
+        float ringSh = saturnRingShadow(P, L);
+        vec3 ecl = eclipseFactor(vWPos, uSunPos);
         vec3 col;
       #ifdef GAS
         vec3 p = P + uSeed;
-        float turb = dfbm(p * vec3(2.5, 7.0, 2.5), px * 7.0);
-        float fine = dfbm(p * vec3(7.0, 26.0, 7.0) + turb * 3.0, px * 26.0);
-        float lat = P.y + (turb - 0.5) * 0.14 + (fine - 0.5) * 0.045;
-        float band = 0.5 + 0.34 * sin(lat * 23.0) + 0.16 * sin(lat * 53.0 + 1.7);
-        vec3 albedo = mix(uC2 * 0.8, uC1, smoothstep(0.1, 0.9, band));
-        albedo = mix(albedo, vec3(0.95, 0.88, 0.74), smoothstep(0.62, 0.95, band) * 0.5);
-        albedo *= 0.78 + 0.45 * fine;
-        vec3 sc = normalize(vec3(0.75, -0.34, 0.56)); vec3 dv = (P - sc) * vec3(1.0, 2.1, 1.0);
-        float sd = length(dv) / 0.24;
-        float swirl = noise3(vec3(sd * 9.0 + turb * 4.0, atan(dv.y, dv.x) * 2.0, 1.0));
-        albedo = mix(albedo, vec3(0.72, 0.27, 0.14) * (0.7 + 0.65 * swirl), 1.0 - smoothstep(0.65, 1.0, sd));
-        albedo = mix(albedo, albedo * vec3(0.55, 0.62, 0.78), smoothstep(0.7, 0.98, abs(P.y)));
-        float diff = max(ngl, 0.0);
-        col = albedo * (0.012 + diff * 1.05) * (0.55 + 0.45 * pow(max(dot(P, V), 0.0), 0.35));
+        float isIce = step(2.5, uPlanetType);
+        float isJup = step(0.5, uPlanetType) * (1.0 - step(1.5, uPlanetType));
+        float turb = dfbm(p * vec3(2.4, isIce > 0.5 ? 4.5 : 7.0, 2.4), px * 7.0);
+        float fine = dfbm(p * vec3(7.0, isIce > 0.5 ? 14.0 : 26.0, 7.0) + turb * (isIce > 0.5 ? 1.2 : 3.0), px * 24.0);
+        float lat = P.y + (turb - 0.5) * (isIce > 0.5 ? 0.05 : 0.13) + (fine - 0.5) * (isIce > 0.5 ? 0.02 : 0.045);
+        float band = isIce > 0.5
+          ? (0.5 + 0.18 * sin(lat * 11.0) + 0.08 * sin(lat * 25.0))
+          : (0.5 + 0.34 * sin(lat * (isJup > 0.5 ? 24.0 : 18.0)) + 0.16 * sin(lat * 52.0 + 1.7));
+        vec3 albedo = mix(uC2 * 0.82, uC1, smoothstep(0.12, 0.88, band));
+        if (isIce < 0.5) {
+          albedo = mix(albedo, vec3(0.95, 0.88, 0.74), smoothstep(0.62, 0.95, band) * (isJup > 0.5 ? 0.52 : 0.38));
+          albedo *= 0.80 + 0.42 * fine;
+        } else {
+          albedo = mix(albedo, vec3(0.84, 0.95, 1.0), smoothstep(0.68, 0.94, fine) * 0.25);
+          albedo *= 0.90 + 0.20 * fine;
+        }
+        // Vết Đỏ Lớn CHỈ vẽ cho Sao Mộc (uPlanetType == 1)
+        if (isJup > 0.5) {
+          vec3 sc = normalize(vec3(0.75, -0.34, 0.56)); vec3 dv = (P - sc) * vec3(1.0, 2.1, 1.0);
+          float sd = length(dv) / 0.23;
+          float swirl = noise3(vec3(sd * 9.0 + turb * 4.0, atan(dv.y, dv.x) * 2.0, 1.0));
+          albedo = mix(albedo, vec3(0.76, 0.28, 0.14) * (0.72 + 0.6 * swirl), 1.0 - smoothstep(0.62, 1.0, sd));
+        }
+        albedo = mix(albedo, albedo * (isIce > 0.5 ? vec3(0.75, 0.85, 0.95) : vec3(0.58, 0.64, 0.76)), smoothstep(0.72, 0.98, abs(P.y)));
+        float diff = max(ngl, 0.0) * ringSh;
+        col = albedo * (0.012 + diff * 1.08 * uSunColor * ecl) * (0.58 + 0.42 * pow(max(dot(P, V), 0.0), 0.32));
+        float limb = pow(1.0 - clamp(dot(P, V), 0.0, 1.0), 3.4);
+        col += mix(uC1, vec3(0.65, 0.82, 1.0), isIce) * uSunColor * limb * 0.28 * smoothstep(-0.15, 0.45, ngl);
       #else
-        float e = max(0.0025, px * 0.8);
-        vec3 t1 = normalize(cross(P, vec3(0.0, 1.0, 0.013))), t2 = cross(P, t1);
-        float h = height(P, px), h1 = height(normalize(P + t1 * e), px), h2 = height(normalize(P + t2 * e), px);
-        vec3 N = normalize(P - 0.11 * ((h1 - h) * t1 + (h2 - h) * t2) / e);
-        float mare = smoothstep(0.44, 0.62, dfbm(P * 1.6 + uSeed + 11.0, px * 1.6));
-        vec3 albedo = mix(uC2 * 0.65, uC1 * 0.95, smoothstep(0.2, 0.65, h));
-        albedo = mix(albedo, uC2 * 0.42, mare * 0.75);
-        albedo *= 0.8 + 0.4 * dfbm(P * 17.0 + uSeed, px * 17.0);
-        float diff = max(dot(N, L), 0.0) * smoothstep(-0.08, 0.12, ngl);
-        col = albedo * (0.014 + diff * 1.12);
+        vec3 up = abs(P.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+        vec3 t1 = normalize(cross(P, up)), t2 = cross(P, t1);
+        float isVenus = step(3.5, uPlanetType) * (1.0 - step(4.5, uPlanetType));
+        float isMars = step(4.5, uPlanetType);
+        if (isVenus > 0.5) {
+          // Sao Kim: lớp mây acid sulfuric dày đặc tạo vân chữ Y xoáy theo xích đạo
+          float a = uTime * 0.018; float ca = cos(a), sa = sin(a);
+          vec3 Q = vec3(ca * P.x - sa * P.z, P.y, sa * P.x + ca * P.z);
+          float chevron = dfbm(vec3(Q.x * 2.6 + abs(Q.y) * 2.4, Q.y * 5.2, Q.z * 2.6) + uSeed, px * 5.0);
+          float haze = dfbm(Q * 8.5 + chevron * 2.0, px * 9.0);
+          vec3 albedo = mix(vec3(0.76, 0.56, 0.24), vec3(0.96, 0.86, 0.58), smoothstep(0.25, 0.78, chevron * 0.7 + haze * 0.3));
+          float day = smoothstep(-0.14, 0.65, ngl);
+          col = albedo * (0.015 + day * 1.08 * uSunColor * ecl) * (0.65 + 0.35 * pow(max(dot(P, V), 0.0), 0.3));
+          col += vec3(1.0, 0.82, 0.45) * uSunColor * pow(1.0 - clamp(dot(P, V), 0.0, 1.0), 3.2) * 0.38 * smoothstep(-0.2, 0.4, ngl);
+        } else {
+          float e = max(0.0025, px * 0.8);
+          float h = height(P, px), h1 = height(normalize(P + t1 * e), px), h2 = height(normalize(P + t2 * e), px);
+          vec3 N = normalize(P - 0.12 * ((h1 - h) * t1 + (h2 - h) * t2) / e);
+          float mare = smoothstep(0.44, 0.62, dfbm(P * 1.6 + uSeed + 11.0, px * 1.6));
+          vec3 albedo = mix(uC2 * 0.65, uC1 * 0.95, smoothstep(0.2, 0.65, h));
+          albedo = mix(albedo, uC2 * 0.44, mare * 0.72);
+          albedo *= 0.80 + 0.40 * dfbm(P * 17.0 + uSeed, px * 17.0);
+          if (isMars > 0.5) {
+            // Sao Hỏa: bụi oxit sắt, hẻm núi sẫm và hai chỏm băng cực
+            float polar = smoothstep(0.87, 0.93, abs(P.y) + (noise3(P * 9.0) - 0.5) * 0.06);
+            albedo = mix(albedo, vec3(0.92, 0.94, 0.97), polar * 0.92);
+          }
+          float diff = max(dot(N, L), 0.0) * smoothstep(-0.08, 0.12, ngl) * ringSh;
+          col = albedo * (0.014 + diff * 1.12 * uSunColor * ecl);
+          if (isMars > 0.5) {
+            col += vec3(0.95, 0.55, 0.35) * uSunColor * pow(1.0 - clamp(dot(P, V), 0.0, 1.0), 4.0) * 0.25 * smoothstep(-0.15, 0.4, ngl);
+          }
+        }
       #endif
+        if (uImpactHeat > 0.01) {
+          float crack = pow(clamp(1.0 - abs(fbm3(P * 8.0 + uSeed) * 2.0 - 1.0), 0.0, 1.0), 3.6);
+          float lava = clamp(uImpactHeat * (0.35 + 0.95 * crack), 0.0, 1.0);
+          col = mix(col, mix(vec3(1.1, 0.24, 0.02), vec3(1.85, 0.88, 0.26), lava), lava * 0.88);
+        }
         gl_FragColor = vec4(col, 1.0);
       }`
   });
@@ -78,7 +154,7 @@ function createPlanetSurfaceMaterial(style, baseHex, secHex, seed) {
 
 function createRingMaterial(planetR) {
   return new THREE.ShaderMaterial({
-    uniforms: { uSunPos: { value: new THREE.Vector3() }, uR: { value: planetR } },
+    uniforms: { uSunPos: { value: new THREE.Vector3() }, uSunColor: { value: new THREE.Color(1.0, 0.97, 0.92) }, uR: { value: planetR } },
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
     extensions: { derivatives: true },
     vertexShader: `
@@ -89,7 +165,7 @@ function createRingMaterial(planetR) {
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: `
-      uniform vec3 uSunPos; varying vec2 vP; varying vec3 vW, vC; varying float vPR; ${sharedNoiseGLSL}
+      uniform vec3 uSunPos, uSunColor; varying vec2 vP; varying vec3 vW, vC; varying float vPR; ${sharedNoiseGLSL}
       void main(){
         float r = length(vP), t = (r - 1.35) / 1.05, w = fwidth(r);
         float d = 0.62 + 0.55 * (noise(vec2(r * 14.0, 0.5)) - 0.5);
@@ -101,7 +177,7 @@ function createRingMaterial(planetR) {
         float tc = -dot(oc, L);
         float shadow = tc > 0.0 ? smoothstep(vPR * 0.97, vPR * 1.04, length(oc + L * tc)) : 1.0;
         vec3 col = mix(vec3(0.55, 0.44, 0.32), vec3(0.93, 0.85, 0.70), noise(vec2(r * 9.0, 12.0)));
-        gl_FragColor = vec4(col * (0.06 + 0.94 * shadow), clamp(d, 0.0, 0.95));
+        gl_FragColor = vec4(col * (0.06 + 0.94 * shadow * uSunColor), clamp(d, 0.0, 0.95));
       }`
   });
 }
@@ -305,17 +381,22 @@ function buildCelestialMesh(cfg) {
 
   } else {
     const isEarth = cfg.texStyle === 'earth';
+    const pType = inferPlanetType(cfg);
     let surfMat;
     if (isEarth) { surfMat = createEarthMaterial(); group.userData.earthMat = surfMat; }
-    else { surfMat = createPlanetSurfaceMaterial(cfg.texStyle, cfg.color, cfg.secColor, Math.random() * 20); group.userData.surfMat = surfMat; }
+    else { surfMat = createPlanetSurfaceMaterial(cfg.texStyle, cfg.color, cfg.secColor, Math.random() * 20, { planetType: pType, hasRings: !!cfg.hasRings }); group.userData.surfMat = surfMat; }
     animatedShaders.push(surfMat);
-    const planetMesh = new THREE.Mesh(new THREE.SphereGeometry(r, 80, 60), surfMat);
+    const planetMesh = new THREE.Mesh(new THREE.SphereGeometry(r, 96, 64), surfMat);
+    const tiltRad = (cfg.axialTiltDeg || 0) * Math.PI / 180;
+    if (tiltRad) { planetMesh.rotation.order = 'ZYX'; planetMesh.rotation.z = tiltRad; }
     group.add(planetMesh);
     group.userData.planetMesh = planetMesh;
 
     if (cfg.kind === 'planet') {
-      const atmoMat = createAtmosphereMaterial(isEarth ? 0x4aa8ff : cfg.color, isEarth ? 2.6 : 3.2, isEarth ? 1.35 : 0.55);
-      group.add(new THREE.Mesh(new THREE.SphereGeometry(r * 1.16, 48, 36), atmoMat));
+      const atmoCol = isEarth ? 0x4aa8ff : pType === 4 ? 0xf5d078 : pType === 5 ? 0xe07a5f : cfg.color;
+      const atmoInt = isEarth ? 1.25 : pType === 4 ? 0.95 : pType === 3 ? 0.85 : 0.5;
+      const atmoMat = createAtmosphereMaterial(atmoCol, isEarth ? 2.6 : 3.1, atmoInt);
+      group.add(new THREE.Mesh(new THREE.SphereGeometry(r * 1.15, 48, 36), atmoMat));
       group.userData.atmoMat = atmoMat;
     }
 
@@ -323,8 +404,16 @@ function buildCelestialMesh(cfg) {
       const ringMat = createRingMaterial(r);
       group.userData.ringMat = ringMat;
       const ring = new THREE.Mesh(new THREE.RingGeometry(r * 1.35, r * 2.4, 192, 1), ringMat);
-      ring.rotation.x = Math.PI * 0.42;
-      group.add(ring);
+      ring.rotation.x = -Math.PI * 0.5;
+      if (tiltRad) {
+        const ringPivot = new THREE.Group();
+        ringPivot.rotation.z = tiltRad;
+        ringPivot.add(ring);
+        group.add(ringPivot);
+      } else {
+        ring.rotation.x = Math.PI * 0.42;
+        group.add(ring);
+      }
     }
   }
 

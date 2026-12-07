@@ -10,7 +10,8 @@
   const MAX = 40, MAX_BYTES = 40e6, AUTO_MS = 2000, DEDUPE_MS = 800, MAX_BODIES = 800, KEY = 'vutru.autosave.v1', SAVE_EVERY_MS = 15000, KEEP_DAYS = 30;
   let undo = [], redo = [], busy = false, userActive = false, userEv = 0, lastPushEv = -1, lastLabel = '', lastT = -1e9, lastAutoT = -1e9, changes = 0;
 
-  const unsupported = () => !!((window.GWSIM && GWSIM.state) || (typeof merger !== 'undefined' && merger) || (window.MW && MW.state));
+  const hasSpecial = () => !!((window.GWSIM && GWSIM.state) || (typeof merger !== 'undefined' && merger) || (window.MW && MW.state));
+  const hasState = () => bodies.length > 0 || hasSpecial();
   const snapshot = () => JSON.stringify(serializeUniverse(true));
   const bytes = () => undo.reduce((s, e) => s + e.json.length, 0) + redo.reduce((s, e) => s + e.json.length, 0);
 
@@ -19,7 +20,7 @@
     window.addEventListener(t, () => { userActive = true; userEv++; setTimeout(() => { userActive = false; }, 0); }, true);
 
   function push(label, kind) {
-    if (busy || unsupported() || !bodies.length || bodies.length > MAX_BODIES) return;
+    if (busy || !hasState() || bodies.length > MAX_BODIES) return;
     if (kind === 'user' && !userActive) return;
     const now = performance.now();
     if (kind === 'auto') { if (now - lastAutoT < AUTO_MS) return; lastAutoT = now; }
@@ -37,13 +38,11 @@
 
   function restore(json) { busy = true; try { restoreUniverse(JSON.parse(json)); } finally { busy = false; } }
   function doUndo() {
-    if (unsupported()) { showToast('Chế độ này chưa hỗ trợ hoàn tác'); return; }
     const e = undo.pop(); if (!e) { showToast('Không còn gì để hoàn tác'); return; }
     redo.push({ label: e.label, json: snapshot(), t: Date.now() });
     restore(e.json); changes++; refreshUI(); showToast('↶ Đã hoàn tác: ' + e.label);
   }
   function doRedo() {
-    if (unsupported()) return;
     const e = redo.pop(); if (!e) { showToast('Không còn gì để làm lại'); return; }
     undo.push({ label: e.label, json: snapshot(), t: Date.now() });
     restore(e.json); changes++; refreshUI(); showToast('↷ Đã làm lại: ' + e.label);
@@ -99,7 +98,7 @@
   // ---- tự lưu ----
   let savedElapsed = -1, savedChanges = -1, saveBroken = false;
   function writeAutosave() {
-    if (saveBroken || unsupported() || !bodies.length || !changes) return false;            // chưa đụng gì thì không ghi đè bản cũ
+    if (saveBroken || !hasState() || !changes) return false;                               // chưa đụng gì thì không ghi đè bản cũ
     if (elapsedSimSeconds === savedElapsed && changes === savedChanges) return false;
     try {
       const s = JSON.stringify({ v: 1, t: Date.now(), n: bodies.length, data: serializeUniverse(true) });

@@ -212,6 +212,70 @@ const SCI = (function () {
     }
   }
 
+  // ---------- Đường cong quay Ngân Hà (Có vs Không có Vật Chất Tối) ----------
+  function drawMWCurve(cv) {
+    const { ctx, W, H } = setupCanvas(cv);
+    const pad = { l: 56, r: 22, t: 24, b: 36 }, pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+    const G = 4.3009e-6, M = { bh: 4.3e6, bulge: 9e9, ab: 0.5, disk: 6.5e10, ad: 3, bd: 0.3, halo: 6.2e11, rs: 16 };
+    const k = M.ad + M.bd;
+    const vBary = (R) => Math.sqrt(G * M.bh / R + G * M.bulge * R / Math.pow(R + M.ab, 2) + G * M.disk * R * R / Math.pow(R * R + k * k, 1.5));
+    const vDM = (R) => { const x = R / M.rs; return Math.sqrt(Math.max(0, G * M.halo * (Math.log(1 + x) - x / (1 + x)) / R)); };
+    const vTot = (R) => (window.MW && MW.vc) ? MW.vc(R) : Math.hypot(vBary(R), vDM(R));
+    const maxR = 25, maxV = 300;
+    const X = (R) => pad.l + (R / maxR) * pw, Y = (V) => pad.t + ph - (V / maxV) * ph;
+
+    ctx.strokeStyle = 'rgba(148,163,184,0.14)'; ctx.lineWidth = 1;
+    ctx.font = '10px system-ui'; ctx.fillStyle = '#94a3b8';
+    for (let r = 0; r <= maxR; r += 5) {
+      const x = X(r); ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, pad.t + ph); ctx.stroke();
+      ctx.textAlign = 'center'; ctx.fillText(r + ' kpc', x, pad.t + ph + 14);
+    }
+    for (let v = 0; v <= maxV; v += 50) {
+      const y = Y(v); ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + pw, y); ctx.stroke();
+      ctx.textAlign = 'right'; ctx.fillText(v + '', pad.l - 6, y + 3);
+    }
+    ctx.strokeStyle = 'rgba(148,163,184,0.35)'; ctx.strokeRect(pad.l, pad.t, pw, ph);
+    ctx.fillStyle = '#cbd5e1'; ctx.textAlign = 'center'; ctx.fillText('Bán kính tính từ tâm Ngân Hà (kpc)', pad.l + pw / 2, H - 6);
+    ctx.save(); ctx.translate(14, pad.t + ph / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('Vận tốc quỹ đạo tròn (km/s)', 0, 0); ctx.restore();
+
+    const plot = (fn, color, dash, width) => {
+      ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = width; if (dash) ctx.setLineDash(dash);
+      ctx.beginPath();
+      for (let i = 1; i <= 160; i++) {
+        const R = 0.25 + (i / 160) * (maxR - 0.25), x = X(R), y = Y(Math.min(maxV, fn(R)));
+        i === 1 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.stroke(); ctx.restore();
+    };
+    plot(vTot, '#38bdf8', null, 2.4);
+    plot(vBary, '#f97316', [6, 4], 1.8);
+    plot(vDM, '#c084fc', [3, 3], 1.6);
+
+    // Đánh dấu Mặt Trời (R = 8.2 kpc)
+    const rSun = 8.2, vSun = vTot(rSun);
+    ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(X(rSun), Y(vSun), 4.5, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = '#fef08a'; ctx.textAlign = 'left'; ctx.fillText(`☀ Mặt Trời (${rSun} kpc, ${vSun.toFixed(0)} km/s)`, X(rSun) + 8, Y(vSun) - 6);
+
+    // Chú giải nhanh góc trên phải
+    const lg = [['Tổng thực tế (có vật chất tối)', '#38bdf8'], ['Chỉ vật chất thấy được (sao + hố đen)', '#f97316'], ['Riêng quầng vật chất tối (NFW)', '#c084fc']];
+    lg.forEach(([txt, col], idx) => {
+      ctx.fillStyle = col; ctx.fillRect(pad.l + pw - 215, pad.t + 8 + idx * 15, 12, 3);
+      ctx.fillStyle = '#e2e8f0'; ctx.textAlign = 'left'; ctx.fillText(txt, pad.l + pw - 198, pad.t + 13 + idx * 15);
+    });
+
+    if (ui.mouse && ui.mouse.x >= pad.l && ui.mouse.x <= pad.l + pw && ui.mouse.y >= pad.t && ui.mouse.y <= pad.t + ph) {
+      const R = Math.max(0.25, ((ui.mouse.x - pad.l) / pw) * maxR);
+      const vt = vTot(R), vb = vBary(R), vd = vDM(R);
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.beginPath(); ctx.moveTo(ui.mouse.x, pad.t); ctx.lineTo(ui.mouse.x, pad.t + ph); ctx.stroke();
+      tooltip(ctx, W, H, ui.mouse.x, Y(vt), [
+        `R = ${R.toFixed(2)} kpc (${(R * 3261.56).toFixed(0)} ly)`,
+        `Tổng (có DM): ${vt.toFixed(1)} km/s`,
+        `Chỉ sao/khí: ${vb.toFixed(1)} km/s`,
+        `Quầng DM (NFW): ${vd.toFixed(1)} km/s`
+      ]);
+    }
+  }
+
   // ---------- giao diện ----------
   function refreshLegend() {
     const box = $('sci-legend'); const sig = [...store.series.values()].map(s => s.id + s.name + ui.hidden.has(s.id) + ui.tab).join('|');
@@ -240,11 +304,14 @@ const SCI = (function () {
   function render() {
     if (!ui.open) return;
     const cv = $('sci-canvas'); refreshRefSelect(); refreshLegend(); refreshMeta();
-    $('sci-ctrl-line').style.display = ui.tab === 'hr' ? 'none' : '';
+    $('sci-ctrl-line').style.display = (ui.tab === 'hr' || ui.tab === 'mw') ? 'none' : '';
+    $('sci-legend').style.display = ui.tab === 'mw' ? 'none' : '';
     $('sci-note').textContent = ui.tab === 'hr'
       ? 'Mô hình sao trong mô phỏng: T ∝ M^0,5 và L ∝ M^3,5 trên dãy chính; lúc khổng lồ đỏ T ≈ 3.150 K; lùn trắng tính L theo Stefan–Boltzmann. Muốn thấy vết tiến hóa: chọn tốc độ "1 tỷ năm/s".'
+      : ui.tab === 'mw'
+      ? 'Đường cong quay phẳng của Ngân Hà (hố đen + phần phình Hernquist + đĩa Miyamoto–Nagai + quầng vật chất tối NFW). Thiếu vật chất tối, tốc độ quay ngoài rìa sẽ giảm kiểu Kepler.'
       : (ui.tab === 'd' ? 'Khoảng cách tính từ vật gốc (vật nặng nhất, hoặc hành tinh mẹ với vệ tinh). Rê chuột lên đường để xem giá trị.' : 'Độ lớn vận tốc tương đối so với vật gốc. Rê chuột lên đường để xem giá trị.');
-    if (ui.tab === 'hr') drawHR(cv); else drawLines(cv, ui.tab);
+    if (ui.tab === 'hr') drawHR(cv); else if (ui.tab === 'mw') drawMWCurve(cv); else drawLines(cv, ui.tab);
   }
   function exportCSV() {
     if (!store.series.size) { showToast('Chưa có dữ liệu để xuất'); return; }

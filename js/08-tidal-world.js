@@ -101,7 +101,7 @@ function shredPlanet(planet, mode = 'shatter', attractor = null) {
   const vel = planet.vel.clone();
   const name = planet.name;
   const mass = planet.solarMass;
-  const victimInfo = { pos: pos.clone(), vel: vel.clone(), radius: planet.radius, solarMass: mass, color: (planet.cfg && planet.cfg.color) || '#94a3b8' };
+  const victimInfo = { pos: pos.clone(), vel: vel.clone(), radius: planet.radius, solarMass: mass, kind: planet.kind, name, color: (planet.cfg && planet.cfg.color) || '#94a3b8' };
   removeBody(planet);
 
   if (mode === 'swallow' && attractor) {
@@ -112,9 +112,14 @@ function shredPlanet(planet, mode = 'shatter', attractor = null) {
   } else if (mode === 'tidal') {
     spawnShockwave(pos, 0xf97316, 22);
     if (attractor) {
-      spawnTidalDebris(victimInfo, attractor);                       // mảnh vỡ rơi theo hấp dẫn thật, khối lượng cộng dần khi chạm vật chủ
-      if (attractor.group.userData.diskMat) attractor.group.userData.diskMat.uniforms.uFlareBoost.value = 1.5;
-      showToast(`🕳️ ${attractor.name} đã xé toạc ${name} — mảnh vỡ đang rơi xoáy theo hấp dẫn thật!`);
+      const isStarVictim = victimInfo.kind === 'star' || victimInfo.kind === 'whitedwarf';
+      spawnTidalDebris(victimInfo, attractor, isStarVictim ? 260 : 150);   // mảnh vỡ rơi theo hấp dẫn thật, khối lượng cộng dần khi chạm vật chủ
+      if (attractor.group.userData.diskMat) attractor.group.userData.diskMat.uniforms.uFlareBoost.value = Math.max(attractor.group.userData.diskMat.uniforms.uFlareBoost.value, isStarVictim ? 2.2 : 1.5);
+      if (window.ASTRO_EVENTS && ASTRO_EVENTS.triggerTDE && (attractor.kind === 'blackhole' || attractor.kind === 'quasar')) {
+        ASTRO_EVENTS.triggerTDE(attractor, victimInfo);
+      } else {
+        showToast(`🕳️ ${attractor.name} đã xé toạc ${name} — mảnh vỡ đang rơi xoáy theo hấp dẫn thật!`);
+      }
     } else {
       spawnDebrisCloud(pos, vel, 95, [0xfbbf24, 0xf97316, 0xef4444, 0x94a3b8], 5, 12);
       showToast(`🌀 ${name} bị lực thủy triều xé thành vành mảnh vỡ!`);
@@ -142,7 +147,8 @@ function disposeObject(root) {
   });
 }
 
-function removeBody(body) {
+function removeBody(body) { return HOOKS.runBodyRemove(body, removeBodyCore); }
+function removeBodyCore(body) {
   HOOKS.emit('before-change', 'xóa ' + (body && body.name), 'user');
   const idx = bodies.indexOf(body);
   if (idx === -1) return;

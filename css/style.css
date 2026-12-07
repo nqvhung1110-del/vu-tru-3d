@@ -82,16 +82,16 @@
   /* ==================== TOP HUD ==================== */
   #top-hud {
     position: fixed;
-    top: 10px;
-    left: 12px;
-    right: 12px;
+    top: 8px;
+    left: 10px;
+    right: 10px;
     z-index: 10;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    padding: 8px 14px;
+    gap: 6px;
+    padding: 6px 10px;
     background: var(--bg-panel);
     border: 1px solid var(--border);
     border-radius: 14px;
@@ -102,8 +102,21 @@
   .hud-group {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 5px;
     flex-wrap: wrap;
+  }
+  .jpl-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  #jpl-date {
+    width: 112px;
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+  #scenario-select {
+    max-width: 215px;
   }
 
   .brand-title {
@@ -578,3 +591,52 @@
   #library[open] > .preset-grid { margin-top: 8px; }
   body.cine #left-panel, body.cine #right-panel, body.cine #impact-report { visibility: hidden; }
   body.cine #labels-layer { visibility: hidden; }
+
+  /* ==================== MOBILE / TABLET & CẢM ỨNG ==================== */
+  #mobile-dock {
+    position: fixed;
+    left: 50%;
+    bottom: 12px;
+    transform: translateX(-50%);
+    z-index: 45;
+    display: none;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: 999px;
+    background: rgba(8, 13, 26, 0.92);
+    border: 1px solid var(--border-strong);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  }
+  #mobile-dock:has(#mob-elev[style*="inline-flex"]) {
+    display: flex;
+  }
+  @media (min-width: 901px) {
+    #mob-left, #mob-right { display: none; }
+  }
+  @media (max-width: 900px) {
+    #mobile-dock { display: flex; }
+    #top-hud {
+      top: 6px; left: 6px; right: 6px; padding: 5px 8px; gap: 5px;
+      max-height: 26vh; overflow-x: auto; overflow-y: auto;
+    }
+    .brand-title { font-size: 11.5px; border-right: none; padding-right: 2px; }
+    .telemetry-pill { display: none; }
+    #left-panel, #right-panel {
+      width: min(320px, 90vw) !important;
+      max-height: calc(100vh - var(--hud-offset, 90px) - 68px) !important;
+      transition: transform 0.22s ease, opacity 0.22s ease;
+      z-index: 42;
+    }
+    #left-panel { transform: translateX(-115%); opacity: 0; pointer-events: none; }
+    #right-panel { transform: translateX(115%); opacity: 0; pointer-events: none; }
+    body.mob-left-open #left-panel { transform: translateX(0); opacity: 1; pointer-events: auto; }
+    body.mob-right-open #right-panel { transform: translateX(0); opacity: 1; pointer-events: auto; }
+    #btn-cine { right: 12px !important; bottom: 62px !important; }
+    #plab { left: 3vw !important; width: 94vw !important; max-height: 70vh !important; }
+  }
+  @media (pointer: coarse) {
+    .btn { padding: 7px 11px; font-size: 12px; min-height: 34px; }
+    input[type="range"] { height: 26px; }
+    .toggle-item { padding: 4px 0; }
+  }

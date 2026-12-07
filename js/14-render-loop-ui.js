@@ -2,7 +2,7 @@
 const clock = new THREE.Clock();
 
 // ---- Độ phân giải thích ứng: tự hạ/nâng pixel-ratio theo thời gian khung hình thực ----
-const QUALITY = { levels: [1.5, 1.25, 1.0, 0.8, 0.65], idx: 0, ema: 16.7, cool: 0, steps: [240, 160, 110, 80, 60] };
+const QUALITY = { levels: [2.0, 1.5, 1.25, 1.0, 0.8, 0.65], idx: 0, ema: 16.7, cool: 0, steps: [240, 200, 160, 110, 80, 60] };
 QUALITY.idx = Math.max(0, QUALITY.levels.findIndex(v => v <= BASE_PR + 1e-6));
 function applyQuality() {
   const pr = Math.min(QUALITY.levels[QUALITY.idx], BASE_PR);
@@ -10,6 +10,8 @@ function applyQuality() {
   if (composer) { composer.setPixelRatio(pr); composer.setSize(window.innerWidth, window.innerHeight); }
   else renderer.setSize(window.innerWidth, window.innerHeight);
   fxUniforms.uPR.value = pr;
+  if (typeof starUniforms !== 'undefined') starUniforms.uPR.value = pr;
+  if (gradePass && gradePass.uniforms.uTexel) gradePass.uniforms.uTexel.value.set(1 / Math.max(1, window.innerWidth * pr), 1 / Math.max(1, window.innerHeight * pr));
   if (lensPass) lensPass.uniforms.uSteps.value = QUALITY.steps[QUALITY.idx];
 }
 function adaptQuality(rawDt) {
@@ -25,7 +27,10 @@ applyQuality();
 // ---- Bảng sai số năng lượng ----
 const nbEls = { err: document.getElementById('nb-err'), cv: document.getElementById('nb-chart'), info: document.getElementById('nb-info'), sel: document.getElementById('sel-integrator') };
 const nbCtx = nbEls.cv.getContext('2d');
-nbEls.sel.addEventListener('change', () => { nb.mode = nbEls.sel.value; nbResetBaseline(true); showToast(nb.mode === 'verlet' ? '✅ Đã chuyển sang Velocity Verlet (thích ứng)' : '⚠️ Euler nửa ẩn bước cố định — năng lượng sẽ trôi'); });
+nbEls.sel.addEventListener('change', () => {
+  nb.mode = nbEls.sel.value; nbResetBaseline(true);
+  showToast(nb.mode === 'yoshida4' ? '⚡ Đã chuyển sang Yoshida bậc 4 (đối xứng O(h⁴), bước lớn & siêu chính xác)' : nb.mode === 'verlet' ? '✅ Đã chuyển sang Velocity Verlet (thích ứng)' : '⚠️ Euler nửa ẩn bước cố định — năng lượng sẽ trôi');
+});
 let _nbDrawT = 0, _uiT = 0;
 function drawNbPanel(now) {
   if (now - _nbDrawT < 250) return; _nbDrawT = now;
@@ -33,14 +38,15 @@ function drawNbPanel(now) {
   if (!nb.conservative) { nbEls.err.textContent = 'n/a (có lực đẩy)'; nbEls.info.textContent = 'Có vật đẩy: hệ không bảo toàn năng lượng'; }
   else {
     nbEls.err.textContent = nb.hist.length ? `${fmt(nb.curErr)} (max ${fmt(nb.maxErr)})` : '—';
-    nbEls.info.textContent = `${nb.mode === 'verlet' ? 'Verlet' : 'Euler'} · ${nb.n} vật · ${nb.steps} bước/khung · h=${nb.h ? nb.h.toPrecision(2) : '—'} s${nb.achieved < 0.999 ? ' · ⚠ quá tải: chạy chậm lại để giữ chính xác' : ''}`;
+    const mLabel = nb.mode === 'yoshida4' ? 'Yoshida-4' : nb.mode === 'verlet' ? 'Verlet' : 'Euler';
+    nbEls.info.textContent = `${mLabel} · ${nb.n} vật · ${nb.steps} bước/khung · h=${nb.h ? nb.h.toPrecision(2) : '—'} s${nb.achieved < 0.999 ? ' · ⚠ quá tải: chạy chậm lại để giữ chính xác' : ''}`;
   }
   const W = nbEls.cv.width, H = nbEls.cv.height, h = nb.hist;
   nbCtx.clearRect(0, 0, W, H);
   nbCtx.strokeStyle = 'rgba(148,163,184,0.18)'; nbCtx.lineWidth = 1;
   for (let d = -12; d <= 0; d += 4) { const y = H - ((d + 14) / 14) * H; nbCtx.beginPath(); nbCtx.moveTo(0, y); nbCtx.lineTo(W, y); nbCtx.stroke(); }
   if (h.length < 2 || !nb.conservative) return;
-  nbCtx.strokeStyle = nb.mode === 'verlet' ? '#38bdf8' : '#f97316'; nbCtx.lineWidth = 1.5; nbCtx.beginPath();
+  nbCtx.strokeStyle = nb.mode === 'yoshida4' ? '#34d399' : nb.mode === 'verlet' ? '#38bdf8' : '#f97316'; nbCtx.lineWidth = 1.5; nbCtx.beginPath();
   for (let i = 0; i < h.length; i++) {
     const l = Math.log10(Math.max(h[i], 1e-14));                 // trục log: -14 … 0
     const x = (i / 239) * W, y = H - ((l + 14) / 14) * H;
@@ -62,23 +68,56 @@ function formatCosmicTelemetry() {
 }
 
 const _prevFollow = new THREE.Vector3(), _lp = new THREE.Vector3(), _sT = new THREE.Vector3(), _sR = new THREE.Vector3(), _sP = new THREE.Vector3();
+const _goalTarget = new THREE.Vector3(), _goalCamPos = new THREE.Vector3(), _deltaMove = new THREE.Vector3(), _shk = new THREE.Vector3();
+const _bhList = [], _labelSort = [], _occ0 = new THREE.Vector4(), _occ1 = new THREE.Vector4();
+let _simAnimTime = 0, _lastCamNear = 0.05;
+
+function precompileScene() {
+  try { renderer.compile(scene, camera); } catch (e) {}
+}
+window.addEventListener('load', () => setTimeout(precompileScene, 120));
+
+function updateDynamicNearPlane() {
+  if (window.SURFACE_VIEW && SURFACE_VIEW.active) {
+    if (_lastCamNear !== 0.002) { _lastCamNear = 0.002; camera.near = 0.002; camera.updateProjectionMatrix(); }
+    return;
+  }
+  const d = Math.max(0.004, camera.position.distanceTo(controls.target));
+  const want = (typeof realScale !== 'undefined' && realScale)
+    ? Math.max(0.0008, Math.min(1.5, d * 0.015))
+    : Math.max(0.05, Math.min(2.5, d * 0.004));
+  if (Math.abs(want - _lastCamNear) / _lastCamNear > 0.12) {
+    _lastCamNear = want;
+    camera.near = want;
+    camera.updateProjectionMatrix();
+  }
+}
+
 function animate() {
   requestAnimationFrame(animate);
   const rawDt = clock.getDelta();
   const dt = Math.min(rawDt, 0.05);
+  const simDt = isPaused ? 0 : dt;
   const elapsed = clock.elapsedTime;
+  _simAnimTime += simDt;
   const nowMs = performance.now();
   adaptQuality(rawDt);
 
-  spacetimeUniforms.uTime.value = elapsed;
+  spacetimeUniforms.uTime.value = _simAnimTime;
   starUniforms.uTime.value = elapsed;
   skyMesh.position.copy(camera.position);
   fxUniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
-  updateFX(dt);
-  impactLight.intensity *= Math.exp(-4 * dt);
-  if (gradePass) { gradePass.uniforms.uTime.value = elapsed; gradePass.uniforms.uFlash.value *= Math.exp(-5 * dt); }
+  if (!isPaused) {
+    updateFX(dt);
+    impactLight.intensity *= Math.exp(-4 * dt);
+  }
+  if (gradePass) {
+    gradePass.uniforms.uTime.value = elapsed;
+    if (!isPaused) gradePass.uniforms.uFlash.value *= Math.exp(-5 * dt);
+  }
   for (let i = 0; i < animatedShaders.length; i++) {
-    if (animatedShaders[i].uniforms && animatedShaders[i].uniforms.uTime) animatedShaders[i].uniforms.uTime.value = elapsed;
+    const sh = animatedShaders[i];
+    if (sh && sh.uniforms && sh.uniforms.uTime) sh.uniforms.uTime.value = _simAnimTime;
   }
 
   if (followTarget) _prevFollow.copy(followTarget.pos);
@@ -87,28 +126,44 @@ function animate() {
   updateSpacetimeWells();
   updateMerger(dt);
 
-  if (cameraFlyGoal) {
-    const goalTarget = cameraFlyGoal.body.pos.clone();
-    const goalCamPos = goalTarget.clone().add(cameraFlyGoal.offset);
-    controls.target.lerp(goalTarget, 0.12);
-    camera.position.lerp(goalCamPos, 0.12);
-    if (camera.position.distanceTo(goalCamPos) < 0.6) cameraFlyGoal = null;
-  } else if (followTarget && prevFollowPos && !followTarget.isBeingDragged) {
-    const deltaMove = new THREE.Vector3().subVectors(followTarget.pos, prevFollowPos);
-    camera.position.add(deltaMove);
-    controls.target.add(deltaMove);
+  if (!(window.SURFACE_VIEW && SURFACE_VIEW.active)) {
+    if (cameraFlyGoal) {
+      _goalTarget.copy(cameraFlyGoal.body.pos);
+      _goalCamPos.copy(_goalTarget).add(cameraFlyGoal.offset);
+      controls.target.lerp(_goalTarget, 0.12);
+      camera.position.lerp(_goalCamPos, 0.12);
+      if (camera.position.distanceTo(_goalCamPos) < 0.6) cameraFlyGoal = null;
+    } else if (followTarget && prevFollowPos && !followTarget.isBeingDragged) {
+      _deltaMove.subVectors(followTarget.pos, prevFollowPos);
+      camera.position.add(_deltaMove);
+      controls.target.add(_deltaMove);
+    }
   }
 
   const showLabels = document.getElementById('chk-labels').checked;
   const showTrails = document.getElementById('chk-trails').checked;
   const placedBoxes = [];
-  const sortedForLabels = !showLabels ? bodies : [...bodies].sort((a, b) => (b === selectedBody ? 1e30 : b.solarMass) - (a === selectedBody ? 1e30 : a.solarMass));
+  _labelSort.length = 0;
+  for (let i = 0; i < bodies.length; i++) _labelSort.push(bodies[i]);
+  if (showLabels) _labelSort.sort((a, b) => (b === selectedBody ? 1e30 : b.solarMass) - (a === selectedBody ? 1e30 : a.solarMass));
 
-  for (const b of bodies) {
+  for (let bi = 0; bi < bodies.length; bi++) {
+    const b = bodies[bi];
     b.group.position.copy(b.pos);
     if (b.kind === 'planet' || b.kind === 'moon') {
-      const lp = nearestLightPos(b), ud = b.group.userData;
-      for (const m of [ud.atmoMat, ud.earthMat, ud.surfMat, ud.ringMat]) if (m) m.uniforms.uSunPos.value.copy(lp);
+      const li = nearestLightInfo(b), ud = b.group.userData;
+      findOccluders(b, li, _occ0, _occ1);
+      const heatN = Math.min(1, (b.impactHeatK || 0) / 1400);
+      const mats = [ud.atmoMat, ud.earthMat, ud.surfMat, ud.ringMat];
+      for (let mi = 0; mi < mats.length; mi++) {
+        const m = mats[mi]; if (!m || !m.uniforms) continue;
+        if (m.uniforms.uSunPos) m.uniforms.uSunPos.value.copy(li.pos);
+        if (m.uniforms.uSunColor) m.uniforms.uSunColor.value.copy(li.color);
+        if (m.uniforms.uImpactHeat) m.uniforms.uImpactHeat.value = heatN;
+        if (m.uniforms.uOcc0) m.uniforms.uOcc0.value.copy(_occ0);
+        if (m.uniforms.uOcc1) m.uniforms.uOcc1.value.copy(_occ1);
+        if (m.uniforms.uSunRad) m.uniforms.uSunRad.value = li.rad;
+      }
     }
 
     if (b.group.userData.planetaryNebula && !isPaused) {
@@ -129,7 +184,7 @@ function animate() {
         const rVec = _sR.subVectors(b.pos, bhPos);
         const tang = _sT.set(-rVec.z, 0, rVec.x).normalize();
         for (let k = 0; k < count; k++) {
-          const frac = ((k / count) + elapsed * 0.85) % 1.0;
+          const frac = ((k / count) + _simAnimTime * 0.85) % 1.0;
           const p = _sP.lerpVectors(b.pos, bhPos, Math.pow(frac, 0.85));
           p.addScaledVector(tang, Math.sin(frac * Math.PI) * rVec.length() * 0.32);
           p.y += Math.sin(frac * Math.PI * 2 + k) * 0.8;
@@ -145,26 +200,28 @@ function animate() {
       if (b.group.userData.lensMesh) b.group.userData.lensMesh.lookAt(camera.position);
     } else if (b.kind === 'wormhole' && b.group.userData.throatRing) {
       b.group.userData.throatRing.lookAt(camera.position);
-      b.group.userData.throatRing.rotation.z += dt * 2.5;
+      if (!isPaused) b.group.userData.throatRing.rotation.z += dt * 2.5;
     } else if ((b.kind === 'neutron' || b.kind === 'magnetar') && b.group.userData.pulsarRotor) {
-      b.group.userData.pulsarRotor.rotation.y += dt * 18;
+      if (!isPaused) b.group.userData.pulsarRotor.rotation.y += dt * 18;
     } else if (b.kind === 'galaxy' && b.group.userData.spiralPoints) {
-      b.group.userData.spiralPoints.rotation.y += dt * 0.08;
-    } else if (b.tidalStress <= 0.01) {
+      if (!isPaused) b.group.userData.spiralPoints.rotation.y += dt * 0.08;
+    } else if (b.tidalStress <= 0.01 && !isPaused) {
       const sh = SPIN_HOURS[b.name] || 24, sg = sh < 0 ? -1 : 1;
       const sr = (2 * Math.PI / (Math.abs(sh) * 3600)) * timeSpeed;
-      (b.group.userData.ringMat ? b.group.userData.planetMesh : b.group).rotation.y += (isPaused ? 0 : dt) * sg * Math.min(3, Math.max(0.35, sr));
+      const spinTarget = b.group.userData.planetMesh || b.group;
+      spinTarget.rotation.y += dt * sg * Math.min(4.5, sr);
       if (b.group.userData.cloudMesh) b.group.userData.cloudMesh.rotation.y += dt * 0.14;
     }
 
     b.trailLine.visible = showTrails;
     if (showTrails && !isPaused && !b.isBeingDragged && !b.isPinned && b.vel.lengthSq() > 0) {
-      if (b.trailPoints.length === 0 || b.pos.distanceTo(b.trailPoints[b.trailPoints.length - 1]) > 0.35) {
-        b.trailPoints.push(b.pos.clone());
-        if (b.trailPoints.length > b.maxTrail) b.trailPoints.shift();
+      const tp = b.trailPoints;
+      if (tp.length === 0 || b.pos.distanceToSquared(tp[tp.length - 1]) > 0.1225) {
+        if (tp.length >= b.maxTrail) { const recycled = tp.shift(); recycled.copy(b.pos); tp.push(recycled); }
+        else tp.push(b.pos.clone());
         const attr = b.trailLine.geometry.attributes.position;
         for (let i = 0; i < b.maxTrail; i++) {
-          const pt = b.trailPoints[i] || b.pos;
+          const pt = tp[i] || b.pos;
           attr.setXYZ(i, pt.x, pt.y, pt.z);
         }
         attr.needsUpdate = true;
@@ -172,7 +229,8 @@ function animate() {
     }
   }
 
-  for (const b of sortedForLabels) {
+  for (let i = 0; i < _labelSort.length; i++) {
+    const b = _labelSort[i];
     if (!showLabels) { b.labelEl.style.display = 'none'; continue; }
     const proj = _lp.copy(b.pos).project(camera);
     if (proj.z > 1) { b.labelEl.style.display = 'none'; continue; }
@@ -186,24 +244,29 @@ function animate() {
     else { placedBoxes.push(box); const lx = Math.round(sx), ly = Math.round(sy); if (b._lx !== lx || b._ly !== ly) { b._lx = lx; b._ly = ly; b.labelEl.style.left = lx + 'px'; b.labelEl.style.top = ly + 'px'; } b.labelEl.style.display = 'block'; }
   }
 
-  for (let i = shockwaves.length - 1; i >= 0; i--) {
-    const sw = shockwaves[i];
-    sw.age += dt * (sw.speed || 1.5);
-    const ease = 1 - Math.pow(1 - Math.min(1, sw.age), 3);
-    sw.mesh.scale.setScalar(1 + ease * sw.maxScale);
-    sw.mesh.material.uniforms.uFade.value = Math.max(0, 1 - sw.age);
-    if (sw.age >= 1) { scene.remove(sw.mesh); shockwaves.splice(i, 1); }
+  if (!isPaused) {
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      const sw = shockwaves[i];
+      sw.age += dt * (sw.speed || 1.5);
+      const ease = 1 - Math.pow(1 - Math.min(1, sw.age), 3);
+      sw.mesh.scale.setScalar(1 + ease * sw.maxScale);
+      sw.mesh.material.uniforms.uFade.value = Math.max(0, 1 - sw.age);
+      if (sw.age >= 1) { scene.remove(sw.mesh); disposeObject(sw.mesh); shockwaves.splice(i, 1); }
+    }
   }
 
   if (nowMs - _uiT > 120) { _uiT = nowMs; formatCosmicTelemetry(); updateInspectorLive(); }
   drawNbPanel(nowMs);
-  controls.update();
-  const _shk = new THREE.Vector3();
+  if (window.SURFACE_VIEW && SURFACE_VIEW.active) SURFACE_VIEW.updateCamera(simDt);
+  else controls.update();
+  updateDynamicNearPlane();
+  _shk.set(0, 0, 0);
   if (camShake > 0.01) {
     _shk.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(camShake * camera.position.distanceTo(controls.target) * 0.01);
-    camera.position.add(_shk); camShake *= Math.exp(-3 * dt);
+    camera.position.add(_shk);
+    if (!isPaused) camShake *= Math.exp(-3 * dt);
   }
-  updateBlackHolePass(elapsed);
+  updateBlackHolePass(_simAnimTime);
   if (composer) composer.render(); else renderer.render(scene, camera);
   camera.position.sub(_shk);
 }
@@ -214,8 +277,13 @@ function updateBlackHolePass(elapsed) {
   camera.updateMatrixWorld();
   const u = lensPass.uniforms;
   let n = 0;
-  const holes = bodies.filter(b => b.kind === 'blackhole' || b.kind === 'quasar')
-    .sort((a, b) => camera.position.distanceToSquared(a.pos) - camera.position.distanceToSquared(b.pos));
+  _bhList.length = 0;
+  for (let i = 0; i < bodies.length; i++) {
+    const b = bodies[i];
+    if (b.kind === 'blackhole' || b.kind === 'quasar') _bhList.push(b);
+  }
+  _bhList.sort((a, b) => camera.position.distanceToSquared(a.pos) - camera.position.distanceToSquared(b.pos));
+  const holes = _bhList;
   for (const b of holes) {
     const disk = b.group.userData.diskMesh;
     if (n >= 4) { disk.visible = !b.noDisk; continue; }

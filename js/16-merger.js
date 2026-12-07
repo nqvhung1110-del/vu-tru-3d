@@ -60,9 +60,14 @@ function stepMerger(st, dt) {
   }
   st.t += dt;
 }
-function startMerger() {
+function startMerger(targetT) {
   stopMerger();
   const st = createMergerState(mergerParams, 14000);
+  if (targetT > 0) {
+    const steps = Math.min(240, Math.max(1, Math.ceil(targetT / 4.0)));
+    const dt = targetT / steps;
+    for (let i = 0; i < steps; i++) stepMerger(st, dt);
+  }
   const geo = new THREE.BufferGeometry();
   const arr = new Float32Array(st.n * 3), col = new Float32Array(st.n * 3);
   const palette = [[0.35, 0.62, 1.0], [1.0, 0.6, 0.35]];
