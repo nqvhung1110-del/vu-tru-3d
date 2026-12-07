@@ -18,6 +18,7 @@ function createPlanetSurfaceMaterial(style, baseHex, secHex, seed, opts = {}) {
       uC1: { value: new THREE.Color(baseHex || '#94a3b8') }, uC2: { value: new THREE.Color(secHex || '#64748b') },
       uSeed: { value: seed }, uTime: { value: 0 },
       uPlanetType: { value: pType }, uHasRings: { value: opts.hasRings ? 1.0 : 0.0 }, uImpactHeat: { value: 0.0 },
+      uCryo: { value: 0.0 }, uCivLevel: { value: 0.0 },
       uOcc0: { value: new THREE.Vector4() }, uOcc1: { value: new THREE.Vector4() }, uSunRad: { value: 9.8 }
     },
     defines: style === 'gas' ? { GAS: 1 } : {},
@@ -35,7 +36,7 @@ function createPlanetSurfaceMaterial(style, baseHex, secHex, seed, opts = {}) {
         gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
       }`,
     fragmentShader: `
-      uniform vec3 uC1, uC2, uSunColor, uSunPos; uniform float uSeed, uTime, uPlanetType, uHasRings, uImpactHeat;
+      uniform vec3 uC1, uC2, uSunColor, uSunPos; uniform float uSeed, uTime, uPlanetType, uHasRings, uImpactHeat, uCryo, uCivLevel;
       varying vec3 vObj, vSunO, vViewO, vWPos; ${sharedNoiseGLSL} ${eclipseShadowGLSL}
       float dfbm(vec3 p, float px){
         float v = 0.0, a = 0.5;
@@ -142,6 +143,16 @@ function createPlanetSurfaceMaterial(style, baseHex, secHex, seed, opts = {}) {
           }
         }
       #endif
+        if (uCryo > 0.01) {
+          float frost = clamp(uCryo * (0.62 + 0.55 * fbm3(P * 6.5 + uSeed)), 0.0, 1.0);
+          vec3 iceC = vec3(0.80, 0.91, 1.0) * (0.04 + max(ngl, 0.0) * 1.06 * uSunColor * ecl);
+          col = mix(col, iceC, frost * 0.90);
+        }
+        if (uCivLevel > 0.02) {
+          float night = smoothstep(0.05, -0.22, ngl);
+          float city = smoothstep(0.58, 0.82, fbm3(P * 10.5 + uSeed)) * smoothstep(0.68, 0.85, noise3(P * 68.0)) * (1.0 - smoothstep(0.68, 0.88, abs(P.y)));
+          col += vec3(1.0, 0.74, 0.38) * city * night * min(1.5, uCivLevel) * 1.4;
+        }
         if (uImpactHeat > 0.01) {
           float crack = pow(clamp(1.0 - abs(fbm3(P * 8.0 + uSeed) * 2.0 - 1.0), 0.0, 1.0), 3.6);
           float lava = clamp(uImpactHeat * (0.35 + 0.95 * crack), 0.0, 1.0);

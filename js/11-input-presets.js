@@ -209,6 +209,8 @@ renderer.domElement.addEventListener('dblclick', (e) => {
 
 renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
+  if (interactionMode === 'laser' || interactionMode === 'brush') return;
+  if ((window.SURFACE_VIEW && SURFACE_VIEW.active) || (window.SPACESHIP && SPACESHIP.active)) return;
   clearLaunchArrow(); cameraFlyGoal = null;
   updateMouseNDC(e.clientX, e.clientY);
 

@@ -30,7 +30,7 @@
       vN = normalize(M * (vP / s2)); vT = normalize(M * t); vB = normalize(M * cross(vP, t));
       vec4 w = modelMatrix * vec4(position, 1.0); vWPos = w.xyz; vS = uSunPos - modelMatrix[3].xyz; vV = cameraPosition - w.xyz;
       gl_Position = projectionMatrix * viewMatrix * w; }`;
-  const FS = `uniform sampler2D uMap, uData; uniform vec3 uAtmo, uSunColor, uSunPos; uniform float uAir, uImpactHeat; uniform vec2 uTexel;
+  const FS = `uniform sampler2D uMap, uData; uniform vec3 uAtmo, uSunColor, uSunPos; uniform float uAir, uImpactHeat, uCryo, uCivLevel; uniform vec2 uTexel;
     varying vec2 vUv; varying vec3 vP, vN, vT, vB, vS, vV, vWPos; ${NOISE} ${eclipseShadowGLSL}
     void main(){
       vec3 N0 = normalize(vN), T = normalize(vT), B = normalize(vB), L = normalize(vS + vec3(1e-4)), V = normalize(vV), P = normalize(vP);
@@ -56,6 +56,16 @@
       col += sunC * water * day * shade * (pow(nh, 220.0) * 1.1 + pow(nh, 24.0) * 0.12);
       float rim = pow(1.0 - clamp(dot(N0, V), 0.0, 1.0), 2.4);
       col = mix(col, uAtmo * uSunColor * (0.15 + 0.95 * max(ndl0, 0.0)) * day, clamp(rim * uAir * 0.85 + 0.05 * uAir * day, 0.0, 0.92));
+      if (uCryo > 0.01) {
+        float frost = clamp(uCryo * (0.65 + 0.55 * lf(P * 6.0 + uSeed)), 0.0, 1.0);
+        vec3 iceC = vec3(0.82, 0.92, 1.0) * (0.04 + max(ndl0, 0.0) * 1.06 * sunC);
+        col = mix(col, iceC, frost * 0.90);
+      }
+      if (uCivLevel > 0.02) {
+        float night = smoothstep(0.05, -0.22, ndl0);
+        float city = smoothstep(0.56, 0.80, lf(P * 11.0 + uSeed)) * smoothstep(0.65, 0.84, ln(P * 65.0)) * land * (1.0 - smoothstep(0.68, 0.88, abs(P.y)));
+        col += vec3(1.0, 0.74, 0.36) * city * night * min(1.5, uCivLevel) * 1.5;
+      }
       if (uImpactHeat > 0.01) {
         float crack = pow(clamp(1.0 - abs(lf(P * 8.0 + uSeed) * 2.0 - 1.0), 0.0, 1.0), 3.6);
         float lava = clamp(uImpactHeat * (0.35 + 0.95 * crack), 0.0, 1.0);
@@ -99,7 +109,7 @@
     tex.anisotropy = data.anisotropy = an; tex.wrapS = data.wrapS = THREE.RepeatWrapping;
     for (const t of ud.labTex || []) t.dispose();
     ud.labTex = [tex, data];
-    const shared = { uSunPos: { value: new THREE.Vector3() }, uSunColor: { value: new THREE.Color(1.0, 0.97, 0.92) }, uImpactHeat: { value: 0 }, uOcc0: { value: new THREE.Vector4() }, uOcc1: { value: new THREE.Vector4() }, uSunRad: { value: 9.8 }, uTime: { value: 0 }, uCover: { value: q.cover }, uBand: { value: q.band }, uSeed: { value: (p.seed % 997) / 31 }, uRing: { value: p.rings ? 1 : 0 } };
+    const shared = { uSunPos: { value: new THREE.Vector3() }, uSunColor: { value: new THREE.Color(1.0, 0.97, 0.92) }, uImpactHeat: { value: 0 }, uCryo: { value: 0 }, uCivLevel: { value: 0 }, uOcc0: { value: new THREE.Vector4() }, uOcc1: { value: new THREE.Vector4() }, uSunRad: { value: 9.8 }, uTime: { value: 0 }, uCover: { value: q.cover }, uBand: { value: q.band }, uSeed: { value: (p.seed % 997) / 31 }, uRing: { value: p.rings ? 1 : 0 } };
     const mat = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: Object.assign({
       uMap: { value: tex }, uData: { value: data }, uTexel: { value: new THREE.Vector2(1 / dataCv.width, 1 / dataCv.height) },
       uAtmo: { value: new THREE.Color(atmoHex) }, uAir: { value: q.air } }, shared) });

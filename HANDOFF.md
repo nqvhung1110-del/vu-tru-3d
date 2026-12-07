@@ -1,4 +1,4 @@
-# Vũ Trụ 3D Sandbox — HANDOFF (bản v22)
+# Vũ Trụ 3D Sandbox — HANDOFF (bản v23)
 Dành cho AI tiếp quản. Đọc hết file này (~3 phút) rồi mới làm. Đừng mở lại cả codebase.
 
 ## 0. Quy tắc làm việc
@@ -10,7 +10,21 @@ Dành cho AI tiếp quản. Đọc hết file này (~3 phút) rồi mới làm. 
 Sandbox vũ trụ 3D chạy thuần trình duyệt (three.js r128, không build, không server).
 Vật lý: N-body (Velocity Verlet thích ứng + Barnes–Hut khi n≥1500), Roche thật + tiêu chí Hills, hố đen quay Kerr (dò tia GPU), sóng hấp dẫn (Peters + QNM ringdown), va chạm hành tinh đá theo năng lượng & góc (Leinhardt & Stewart), siêu tân tinh nhiều giai đoạn, sáp nhập thiên hà, Ngân Hà tỉ lệ thật (NFW), xưởng tạo hành tinh, vùng sống được Kopparapu 2013, âm thanh thủ tục Web Audio API.
 
-## 2. Thay đổi lớn ở bản v22 (hoàn thiện trọn bộ 11 mục nâng cấp)
+## 2. Thay đổi lớn ở bản v23 (Gameplay & Chế độ Phá Hủy Chân Thực)
+1. **Bộ Đồ Chơi Phá Hủy "God-Mode" (`js/39-god-tools.js`):**
+   - **🔥 Tia Laser Nhiệt & ❄️ Tia Đóng Băng (`mode-laser`):** Chùm tia plasma thể tích + điểm cháy + tia lửa bắn ra thật. Chiếu nhiệt làm tan băng, bốc hơi đại dương/khí quyển, nung chảy vỏ hành tinh (`uImpactHeat`), và khi vượt **3.200 K** kích nổ thật sự thành **30 mảnh Voronoi có texture bề mặt** (`SHATTER.explodeBody`). Chiếu vào Sao gây bất ổn định lõi → Khổng Lồ Đỏ → Siêu Tân Tinh. Tia Đóng Băng phủ băng toàn cầu (`uCryo`, `cryoCoolK`).
+   - **☄️ Cọ Rải Thiên Thạch / Oanh Tạc Mục Tiêu (`mode-brush`):** Quét chuột để rải vành đai tiểu hành tinh/sao chổi vào quỹ đạo hoặc bắn loạt thiên thạch tốc độ cao (12–95 km/s) thẳng vào mục tiêu đang chọn, kèm nút **☄️ Gọi Mưa Thiên Thạch (12 viên)**.
+   - **⏱️ Bullet-Time (0.06×, phím `B`):** Quay chậm mượt cả vật lý, hạt, sóng xung kích và mảnh vỡ qua `window.SIM_SLOWMO`.
+   - **⏪ Tua Lại 10 Giây (Rewind):** Bộ đệm vòng 20 bản chụp (0,5s/khung) cho phép kéo thanh trượt hoặc nhảy lùi `-3s` xem lại vụ nổ từ nhiều góc camera.
+   - Nâng cấp nút **💥 Nổ Vỡ Hành Tinh** trong Inspector dùng luôn `SHATTER.explodeBody` nổ thành 30 phiến vỏ có texture.
+2. **Hành Tinh Sống, Văn Minh Tiến Hóa & Tuyệt Chủng Hàng Loạt (`js/40-living-civ.js`):**
+   - Theo dõi 5 cấp độ (Vô sinh → Vi sinh → Sinh quyển → Công nghiệp → Văn minh không gian có vòng vệ tinh quỹ đạo), hiển thị card sinh quyển trong Inspector, tự điều chỉnh đèn thành phố ban đêm (`uCivLevel`) và phản ứng theo thảm họa thật (Laser, Đóng băng, Thiên thạch, Siêu tân tinh, Kilonova, Roche, Khí hậu).
+3. **Cầm Lái Phi Thuyền 3D (`js/41-spaceship.js`, nút `🚀 Lái Tàu`):**
+   - Phi thuyền 3D có lực hấp dẫn N-body thật, đường dự báo quỹ đạo 180 bước Verlet trực tiếp phía trước tàu, điều khiển `W/S/A/D/Q/E`, `Shift` đốt động cơ, `Ctrl` phanh, SAS tự động (`Prograde`, `Retrograde`, `Ngắm mục tiêu`), và **Pháo Đạn Động Năng (`F`)** bắn đạn 48 km/s phá vỡ hành tinh/tiểu hành tinh.
+4. **Chế Độ Nhiệm Vụ & Thử Thách Vật Lý (`js/42-missions.js`, nút `🏆 Nhiệm vụ`):**
+   - 4 màn chơi chấm điểm 1–3⭐ lưu vào `localStorage`: *Phòng Thủ Trái Đất (NASA DART)*, *Kẻ Hủy Diệt Hành Tinh (Demolition)*, *Hỗ Trợ Hấp Dẫn (Gravity Assist)*, và *Kỹ Sư Hệ Sao Đôi (Three-Body Survival)*.
+
+## 2.0. Thay đổi từ bản v22
 1. **Mảnh vỡ hành tinh lấy đúng texture bề mặt (`js/27-shatter.js`):**
    - Sao chép texture bề mặt thực (`uMap` của Trái Đất ảnh thật, Mặt Trăng, hành tinh tự tạo, ảnh người dùng dán) và ánh xạ cầu (equirectangular) lên mặt vỏ ngoài của 30 phiến Voronoi; nếu hành tinh dùng shader thủ tục Trái Đất thì tự tổng hợp lục địa/đại dương/băng cực trên vỏ mảnh, đồng thời giải phóng texture sạch khi kết thúc.
 2. **Đường dự báo quỹ đạo cho cả Kéo Thả (`js/11-input-presets.js`):**
@@ -126,3 +140,7 @@ Vật lý: N-body (Velocity Verlet thích ứng + Barnes–Hut khi n≥1500), Ro
 - `36-surface-view.js`: góc nhìn đứng trên bề mặt hành tinh/mặt trăng (Surface / Sky View)
 - `37-size-lineup.js`: chế độ xếp hàng so sánh kích thước 1:1 / nén gọn (phím `L`)
 - `38-mobile-touch.js`: ngăn kéo responsive cho Mobile/Tablet & nút kéo độ cao cảm ứng
+- `39-god-tools.js`: Tia Laser Nhiệt / Đóng Băng, Cọ Rải Thiên Thạch & Mưa Oanh Tạc, Bullet-Time (B), Tua lại 10s
+- `40-living-civ.js`: Sinh quyển, Văn minh tiến hóa, vệ tinh quỹ đạo, đèn thành phố động & Tuyệt chủng hàng loạt
+- `41-spaceship.js`: Cầm lái Phi Thuyền 3D (KSP-lite), SAS, dự báo quỹ đạo & Pháo đạn động năng (F)
+- `42-missions.js`: 4 Nhiệm vụ & Thử thách vật lý chấm điểm 1–3⭐

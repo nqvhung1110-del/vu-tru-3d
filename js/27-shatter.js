@@ -176,11 +176,53 @@
   HOOKS.step('shatter', () => {
     for (const f of IMPACT.fx) if (!f.broke) { f.broke = true; if (lastQ >= 1) create(f); }
     for (const b of breaks.slice()) {
+      if (b.standalone) continue;
       if (!IMPACT.fx.includes(b.f) || b.f.uT.value > LIFE) { drop(b); breaks.splice(breaks.indexOf(b), 1); continue; }
       place(b);
       if (b.f.uT.value > 7) b.hidden.forEach(x => { x.group.visible = true; });
     }
   }, 27);
   HOOKS.load('shatter', { before() { breaks.forEach(drop); breaks = []; } }, 27);
-  window.SHATTER = { get breaks() { return breaks; }, get lastQ() { return lastQ; } };
+  function explodeBody(body, axis) {
+    if (!body || !bodies.includes(body)) return;
+    lastColor = (body.cfg && body.cfg.color) || '#a8a29e';
+    lastSecColor = (body.cfg && body.cfg.secColor) || '#57534e';
+    lastEarth = !!(body.cfg && body.cfg.texStyle === 'earth');
+    if (lastMapCopy) { lastMapCopy.dispose(); lastMapCopy = null; }
+    lastMapCopy = cloneSurfaceTex(body);
+    lastQ = 2.0;
+    const pos = body.pos.clone(), vel = body.vel.clone(), R = Math.max(1.2, body.radius);
+    const ax = (axis && axis.lengthSq() > 1e-6) ? axis.clone().normalize() : new THREE.Vector3(1, 0.25, 0.2).normalize();
+    const uT = { value: 0 };
+    const pts = new THREE.Object3D(); pts.position.copy(pos); scene.add(pts);
+    const glow = { material: { uniforms: { uAxis: { value: ax } } } };
+    const fakeFx = { pts, glow, uT, R, vel, standalone: true };
+    create(fakeFx);
+    const entry = breaks[breaks.length - 1];
+    if (entry) entry.standalone = true;
+    spawnImpactFX(pos, R * 1.15, 0xff8a30);
+    spawnShockwave(pos, 0xfbbf24, R * 6.5);
+    spawnShockwave(pos, 0xffffff, R * 3.0);
+    if (gradePass) gradePass.uniforms.uFlash.value = Math.max(gradePass.uniforms.uFlash.value, 0.42);
+    camShake = Math.max(camShake, 0.95);
+    HOOKS.emit('planet-shattered', { name: body.name, pos, R });
+  }
+  HOOKS.step('shatter-standalone', (dt) => {
+    if (isPaused) return;
+    const h = Math.min(dt, 0.05);
+    for (let i = breaks.length - 1; i >= 0; i--) {
+      const b = breaks[i];
+      if (!b.standalone) continue;
+      b.f.uT.value += h;
+      if (b.f.vel) b.f.pts.position.addScaledVector(b.f.vel, h * Math.min(timeSpeed, 86400) * 0.15);
+      if (b.f.uT.value > LIFE) {
+        scene.remove(b.f.pts);
+        drop(b);
+        breaks.splice(i, 1);
+      } else {
+        place(b);
+      }
+    }
+  }, 27);
+  window.SHATTER = { explodeBody, get breaks() { return breaks; }, get lastQ() { return lastQ; } };
 })();

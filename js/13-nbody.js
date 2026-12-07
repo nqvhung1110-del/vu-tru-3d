@@ -262,6 +262,7 @@ function stepPhysicsCore(dt) {
   for (const b of bodies) {
     if (b.coolDown > 0) b.coolDown -= dt;
     if (b.impactHeatK > 0.5) b.impactHeatK *= Math.exp(-dt * 0.045); else if (b.impactHeatK) b.impactHeatK = 0;
+    if (b.cryoCoolK > 0.5) b.cryoCoolK *= Math.exp(-dt * 0.025); else if (b.cryoCoolK) b.cryoCoolK = 0;
   }
   elapsedSimSeconds += dtSim;
   const dtYears = dtSim / SECONDS_PER_YEAR;

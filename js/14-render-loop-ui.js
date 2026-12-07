@@ -96,7 +96,8 @@ function updateDynamicNearPlane() {
 function animate() {
   requestAnimationFrame(animate);
   const rawDt = clock.getDelta();
-  const dt = Math.min(rawDt, 0.05);
+  const slowmo = (typeof window.SIM_SLOWMO === 'number' && window.SIM_SLOWMO > 0) ? window.SIM_SLOWMO : 1.0;
+  const dt = Math.min(rawDt, 0.05) * slowmo;
   const simDt = isPaused ? 0 : dt;
   const elapsed = clock.elapsedTime;
   _simAnimTime += simDt;
@@ -126,7 +127,8 @@ function animate() {
   updateSpacetimeWells();
   updateMerger(dt);
 
-  if (!(window.SURFACE_VIEW && SURFACE_VIEW.active)) {
+  const camLockedExt = (window.SURFACE_VIEW && SURFACE_VIEW.active) || (window.SPACESHIP && SPACESHIP.active);
+  if (!camLockedExt) {
     if (cameraFlyGoal) {
       _goalTarget.copy(cameraFlyGoal.body.pos);
       _goalCamPos.copy(_goalTarget).add(cameraFlyGoal.offset);
@@ -154,12 +156,16 @@ function animate() {
       const li = nearestLightInfo(b), ud = b.group.userData;
       findOccluders(b, li, _occ0, _occ1);
       const heatN = Math.min(1, (b.impactHeatK || 0) / 1400);
+      const cryoN = Math.min(1, (b.cryoCoolK || 0) / 190);
+      const civN = b.civ ? b.civ.light : (b.cfg && b.cfg.texStyle === 'earth' ? 1.0 : 0.0);
       const mats = [ud.atmoMat, ud.earthMat, ud.surfMat, ud.ringMat];
       for (let mi = 0; mi < mats.length; mi++) {
         const m = mats[mi]; if (!m || !m.uniforms) continue;
         if (m.uniforms.uSunPos) m.uniforms.uSunPos.value.copy(li.pos);
         if (m.uniforms.uSunColor) m.uniforms.uSunColor.value.copy(li.color);
         if (m.uniforms.uImpactHeat) m.uniforms.uImpactHeat.value = heatN;
+        if (m.uniforms.uCryo) m.uniforms.uCryo.value = cryoN;
+        if (m.uniforms.uCivLevel) m.uniforms.uCivLevel.value = civN;
         if (m.uniforms.uOcc0) m.uniforms.uOcc0.value.copy(_occ0);
         if (m.uniforms.uOcc1) m.uniforms.uOcc1.value.copy(_occ1);
         if (m.uniforms.uSunRad) m.uniforms.uSunRad.value = li.rad;
@@ -258,6 +264,7 @@ function animate() {
   if (nowMs - _uiT > 120) { _uiT = nowMs; formatCosmicTelemetry(); updateInspectorLive(); }
   drawNbPanel(nowMs);
   if (window.SURFACE_VIEW && SURFACE_VIEW.active) SURFACE_VIEW.updateCamera(simDt);
+  else if (window.SPACESHIP && SPACESHIP.active) SPACESHIP.updateCamera(Math.min(rawDt, 0.05));
   else controls.update();
   updateDynamicNearPlane();
   _shk.set(0, 0, 0);
@@ -387,7 +394,18 @@ document.getElementById('btn-end-star').addEventListener('click', () => {
   }
 });
 
-document.getElementById('btn-shatter').addEventListener('click', () => { if (selectedBody) shredPlanet(selectedBody, 'shatter'); });
+document.getElementById('btn-shatter').addEventListener('click', () => {
+  if (!selectedBody) return;
+  const b = selectedBody;
+  if (window.SHATTER && SHATTER.explodeBody && (b.kind === 'planet' || b.kind === 'moon')) {
+    SHATTER.explodeBody(b);
+    if (window.AUDIO_FX && AUDIO_FX.playImpact) AUDIO_FX.playImpact(1.8);
+    showToast(`💥 Đã kích nổ lõi ${b.name} vỡ tung thành 30 mảnh vỏ!`);
+    removeBody(b);
+  } else {
+    shredPlanet(b, 'shatter');
+  }
+});
 
 document.getElementById('btn-tidal-rip').addEventListener('click', () => {
   if (!selectedBody) return;
@@ -412,12 +430,18 @@ document.getElementById('btn-tidal-rip').addEventListener('click', () => {
 
 function setInteractionMode(mode) {
   interactionMode = mode; clearLaunchArrow(); updateChip();
-  ['select', 'drag', 'place', 'launch'].forEach(m => document.getElementById('mode-' + m).classList.toggle('active', mode === m));
+  ['select', 'drag', 'place', 'launch', 'laser', 'brush'].forEach(m => {
+    const el = document.getElementById('mode-' + m);
+    if (el) el.classList.toggle('active', mode === m);
+  });
   const hint = document.getElementById('mode-hint');
   if (mode === 'select') hint.innerHTML = '<b>Click</b> vào Mặt Trời để thử tiến hóa thành <b>Sao Khổng Lồ Đỏ → Tinh Vân → Sao Lùn Trắng</b>!';
   else if (mode === 'drag') hint.innerHTML = 'Nhấn giữ chuột vào sao/hành tinh rồi <b>kéo vào trong bán kính Roche</b> của Hố đen rồi thả: vật rơi theo hấp dẫn thật.';
   else if (mode === 'place') hint.innerHTML = '<b>Click gần Hố đen</b> (trong bán kính Roche thật, hiện ở thông báo) để vật bị xé thủy triều; click xa để vào quỹ đạo.';
-  else hint.innerHTML = '<b>Nhấn giữ & kéo chuột</b> trên không gian để bắn thiên thể theo hướng tùy ý.';
+  else if (mode === 'launch') hint.innerHTML = '<b>Nhấn giữ & kéo chuột</b> trên không gian để bắn thiên thể theo hướng tùy ý (có đường dự báo quỹ đạo).';
+  else if (mode === 'laser') hint.innerHTML = '<b>Nhấn giữ chuột</b> trực tiếp lên hành tinh / sao để đốt nóng chảy lõi, làm nổ tung hoặc đóng băng tức thì!';
+  else if (mode === 'brush') hint.innerHTML = '<b>Nhấn giữ & quét chuột</b> để rải vành đai tiểu hành tinh hoặc gọi mưa thiên thạch oanh tạc mục tiêu!';
+  if (typeof HOOKS !== 'undefined' && HOOKS.emit) HOOKS.emit('mode-change', mode);
 }
 
 ['select', 'drag', 'place', 'launch'].forEach(m => document.getElementById('mode-' + m).addEventListener('click', () => setInteractionMode(m)));

@@ -21,7 +21,7 @@ function createPhotoMaterial(map, opts = {}) {
     uniforms: {
       uMap: { value: map }, uClouds: { value: opts.clouds || null }, uSpec: { value: opts.spec || null },
       uSunPos: { value: new THREE.Vector3() }, uSunColor: { value: new THREE.Color(1.0, 0.97, 0.92) },
-      uTime: { value: 0 }, uImpactHeat: { value: 0 },
+      uTime: { value: 0 }, uImpactHeat: { value: 0 }, uCryo: { value: 0 }, uCivLevel: { value: opts.earth ? 1.0 : 0.0 },
       uOcc0: { value: new THREE.Vector4() }, uOcc1: { value: new THREE.Vector4() }, uSunRad: { value: 9.8 }
     },
     defines: Object.assign({}, opts.clouds ? { CLOUDS: 1 } : {}, opts.spec ? { SPEC: 1 } : {}, opts.emissive ? { EMISSIVE: 1 } : {}, opts.earth ? { EARTH_PHOTO: 1 } : {}),
@@ -39,7 +39,7 @@ function createPhotoMaterial(map, opts = {}) {
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: `
-      uniform sampler2D uMap, uClouds, uSpec; uniform float uTime, uImpactHeat; uniform vec3 uSunColor, uSunPos;
+      uniform sampler2D uMap, uClouds, uSpec; uniform float uTime, uImpactHeat, uCryo, uCivLevel; uniform vec3 uSunColor, uSunPos;
       varying vec2 vUv; varying vec3 vP, vN, vT, vB, vS, vV, vWPos;
       ${sharedNoiseGLSL} ${eclipseShadowGLSL}
       void main(){
@@ -90,12 +90,17 @@ function createPhotoMaterial(map, opts = {}) {
         #ifdef CLOUDS
           clHide = 1.0 - cl * 0.82;
         #endif
-        col += vec3(1.0, 0.72, 0.36) * city * night * clHide * 1.45;
+        col += vec3(1.0, 0.72, 0.36) * city * night * clHide * 1.45 * clamp(uCivLevel, 0.0, 1.5);
       #endif
       #ifdef CLOUDS
         vec3 cloudCol = vec3(0.96, 0.97, 1.0) * mix(uSunColor, vec3(1.0, 0.56, 0.28), term * 0.55) * (0.018 + smoothstep(-0.14, 0.65, ndl0) * 1.06 * ecl);
         col = mix(col, cloudCol, cl * 0.90);
       #endif
+        if (uCryo > 0.01) {
+          float frost = clamp(uCryo * (0.65 + 0.55 * fbm3(P * 6.0)), 0.0, 1.0);
+          vec3 iceC = vec3(0.82, 0.92, 1.0) * (0.04 + max(ndl0, 0.0) * 1.06 * uSunColor * ecl);
+          col = mix(col, iceC, frost * 0.90);
+        }
         if (uImpactHeat > 0.01) {
           float crack = pow(clamp(1.0 - abs(fbm3(P * 7.5 + 2.0) * 2.0 - 1.0), 0.0, 1.0), 3.8);
           float lava = clamp(uImpactHeat * (0.35 + 0.95 * crack), 0.0, 1.0);

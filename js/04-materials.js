@@ -3,6 +3,7 @@ function createEarthMaterial() {
     uniforms: {
       uTime: { value: 0 }, uSunPos: { value: new THREE.Vector3() },
       uSunColor: { value: new THREE.Color(1.0, 0.97, 0.92) }, uImpactHeat: { value: 0 },
+      uCryo: { value: 0 }, uCivLevel: { value: 1.0 },
       uOcc0: { value: new THREE.Vector4() }, uOcc1: { value: new THREE.Vector4() }, uSunRad: { value: 9.8 }
     },
     vertexShader: `
@@ -18,7 +19,7 @@ function createEarthMaterial() {
         gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
       }`,
     fragmentShader: `
-      uniform float uTime, uImpactHeat; uniform vec3 uSunColor, uSunPos; varying vec3 vObj, vSunO, vViewO, vWPos;
+      uniform float uTime, uImpactHeat, uCryo, uCivLevel; uniform vec3 uSunColor, uSunPos; varying vec3 vObj, vSunO, vViewO, vWPos;
       ${sharedNoiseGLSL} ${eclipseShadowGLSL}
       float earthH(vec3 p){
         vec3 w = p * 1.7;
@@ -73,8 +74,13 @@ function createEarthMaterial() {
         col = mix(col, cloudCol, cl * 0.90);
         float night = smoothstep(0.05, -0.2, ngl);
         float city = smoothstep(0.55, 0.8, fbm3(P * 11.0 + 4.0)) * smoothstep(0.66, 0.85, noise3(P * 70.0)) * landK * (1.0 - ice) * (1.0 - smoothstep(0.65, 0.85, lat));
-        col += vec3(1.0, 0.72, 0.38) * city * night * (1.0 - cl * 0.85) * 1.55;
+        col += vec3(1.0, 0.72, 0.38) * city * night * (1.0 - cl * 0.85) * 1.55 * clamp(uCivLevel, 0.0, 1.5);
         col += vec3(1.0, 0.45, 0.15) * exp(-ngl * ngl * 36.0) * 0.06 * (cl + oceanMask * 0.5);
+        if (uCryo > 0.01) {
+          float frost = clamp(uCryo * (0.65 + 0.55 * fbm3(P * 6.0)), 0.0, 1.0);
+          vec3 iceC = vec3(0.82, 0.92, 1.0) * (0.04 + max(ndl, 0.0) * 1.08 * uSunColor * ecl);
+          col = mix(col, iceC, frost * 0.92);
+        }
         if (uImpactHeat > 0.01) {
           float crack = pow(clamp(1.0 - abs(fbm3(P * 7.5 + 2.0) * 2.0 - 1.0), 0.0, 1.0), 4.0);
           float lava = clamp(uImpactHeat * (0.35 + 0.95 * crack), 0.0, 1.0);

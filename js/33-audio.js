@@ -139,8 +139,40 @@
   HOOKS.on('supernova-boom', () => playSupernova());
   HOOKS.on('gw-merger', () => playMergerPulse());
   HOOKS.on('kilonova', () => playKilonova());
+  let beamOsc = null, beamGain = null;
+  function setBeamSound(active, cryo) {
+    if (!enabled || !ctx) { if (beamGain && ctx) beamGain.gain.setTargetAtTime(0, ctx.currentTime, 0.04); return; }
+    if (!beamOsc) {
+      beamOsc = ctx.createOscillator(); beamOsc.type = 'sawtooth';
+      const flt = ctx.createBiquadFilter(); flt.type = 'bandpass'; flt.frequency.value = 320; flt.Q.value = 1.6;
+      beamGain = ctx.createGain(); beamGain.gain.value = 0;
+      beamOsc.connect(flt); flt.connect(beamGain); beamGain.connect(master);
+      beamOsc.start();
+    }
+    const now = ctx.currentTime;
+    beamOsc.frequency.setTargetAtTime(cryo ? 520 : 125, now, 0.04);
+    beamGain.gain.setTargetAtTime(active ? 0.14 : 0, now, 0.05);
+  }
+  function playChime(good = true) {
+    if (!enabled || !ctx) return;
+    const now = ctx.currentTime;
+    const freqs = good ? [440, 554.37, 659.25, 880] : [320, 240, 180];
+    freqs.forEach((f, idx) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = good ? 'triangle' : 'sawtooth';
+      o.frequency.setValueAtTime(f, now + idx * 0.09);
+      g.gain.setValueAtTime(0.001, now + idx * 0.09);
+      g.gain.linearRampToValueAtTime(0.16, now + idx * 0.09 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + idx * 0.09 + 0.35);
+      o.connect(g); g.connect(master);
+      o.start(now + idx * 0.09); o.stop(now + idx * 0.09 + 0.38);
+    });
+  }
   HOOKS.on('tde-event', (ev) => { if (ev && ev.isStar) playMergerPulse(); });
   HOOKS.on('stellar-merger', () => playImpact(0.9));
+  HOOKS.on('planet-shattered', () => playImpact(2.0));
+  HOOKS.on('mission-win', () => playChime(true));
+  HOOKS.on('mission-fail', () => playChime(false));
 
   // Nút bật/tắt âm thanh trên thanh trên
   const btn = document.createElement('button');
@@ -174,5 +206,5 @@
     if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'm' || e.key === 'M')) setEnabled(!enabled);
   });
 
-  window.AUDIO_FX = { setEnabled, get on() { return enabled; }, playImpact, playSupernova };
+  window.AUDIO_FX = { setEnabled, get on() { return enabled; }, playImpact, playSupernova, setBeamSound, playChime };
 })();

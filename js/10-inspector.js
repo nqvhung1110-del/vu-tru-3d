@@ -12,7 +12,7 @@ function computeBodyTemperatureK(body) {
   const tEq = flux > 0 ? 278.5 * Math.pow((1 - alb) * flux, 0.25) : 0;
   const ghEff = flux > 0 ? (body.greenhouseK || 0) * Math.min(1.6, Math.pow(flux, 0.25)) : 0;
   const baseT = Math.pow(Math.pow(2.725, 4) + Math.pow(tEq, 4) + Math.pow(body.internalHeatK || 0, 4), 0.25);
-  return baseT + ghEff + (body.impactHeatK || 0);
+  return Math.max(2.725, baseT + ghEff + (body.impactHeatK || 0) - (body.cryoCoolK || 0));
 }
 
 function syncInspectorInputs(body) {
