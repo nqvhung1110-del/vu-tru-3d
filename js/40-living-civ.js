@@ -1,4 +1,4 @@
-// ==================== HÀNH TINH SỐNG · VĂN MINH TIẾN HÓA & TUYỆT CHỦNG HÀNG LOẠT ====================
+// ==================== HÀNH TINH SỐNG · VĂN MINH TIẾN HÓA & VỆ TINH 3D MINI ====================
 (function () {
   const $ = (id) => document.getElementById(id);
   const STAGES = [
@@ -9,7 +9,6 @@
     { name: 'Văn minh không gian', icon: '🛰️', color: '#38bdf8' }
   ];
 
-  // Tạo card Sinh Quyển & Văn Minh trong bảng Inspector bên phải
   const css = document.createElement('style');
   css.textContent = `
     #civ-box{display:none;flex-direction:column;gap:5px;padding:8px 10px;border-radius:10px;background:rgba(15,23,42,0.75);border:1px solid rgba(52,211,153,0.35);font-size:11.5px}
@@ -31,21 +30,112 @@
   const descBox = $('insp-desc');
   if (descBox) descBox.insertAdjacentElement('afterend', civBox);
 
+  // Công tắc bật/tắt vệ tinh nhân tạo trong bảng trái
+  let showSatsGlobal = true;
+  const tList = document.querySelector('#left-panel .toggle-list');
+  if (tList) {
+    const lbl = document.createElement('label');
+    lbl.className = 'toggle-item';
+    lbl.innerHTML = '<span>Vệ Tinh Văn Minh (3D)</span><input type="checkbox" id="chk-civ-sats" checked>';
+    tList.appendChild(lbl);
+    lbl.querySelector('input').addEventListener('change', (e) => {
+      showSatsGlobal = e.target.checked;
+      for (const b of bodies) if (b.civ) syncLight(b);
+    });
+  }
+
+  // Hình học dùng chung cho vệ tinh 3D mini: thân mạ vàng-bạc + 2 cánh pin mặt trời xanh đậm
+  const SAT_COUNT = 22;
+  const satBusGeo = new THREE.BoxGeometry(0.022, 0.018, 0.028);
+  const satWingGeo = new THREE.BoxGeometry(0.11, 0.003, 0.024);
+  const satBusMat = new THREE.MeshStandardMaterial({ color: 0xe2c785, metalness: 0.85, roughness: 0.25, emissive: 0x1e293b, emissiveIntensity: 0.35 });
+  const satWingMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, metalness: 0.72, roughness: 0.18, emissive: 0x0c4a6e, emissiveIntensity: 0.45 });
+  const _dummy = new THREE.Object3D(), _p = new THREE.Vector3(), _v = new THREE.Vector3(), _look = new THREE.Vector3();
+
+  function buildSatelliteConstellation(body) {
+    const R = body.baseRadius;
+    const grp = new THREE.Group();
+    const bus = new THREE.InstancedMesh(satBusGeo, satBusMat, SAT_COUNT);
+    const wings = new THREE.InstancedMesh(satWingGeo, satWingMat, SAT_COUNT);
+    bus.frustumCulled = wings.frustumCulled = false;
+    bus.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    wings.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    grp.add(bus, wings);
+
+    // Điểm phản sáng siêu nhỏ (texture tròn mượt, không bao giờ ra ô vuông)
+    const glintPos = new Float32Array(SAT_COUNT * 3);
+    const glintGeo = new THREE.BufferGeometry();
+    glintGeo.setAttribute('position', new THREE.BufferAttribute(glintPos, 3).setUsage(THREE.DynamicDrawUsage));
+    const glintMat = new THREE.PointsMaterial({
+      color: 0xe0f2fe, size: Math.max(0.05, R * 0.032), map: softStarSpriteTex,
+      transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    const glints = new THREE.Points(glintGeo, glintMat);
+    glints.frustumCulled = false;
+    grp.add(glints);
+
+    // Quỹ đạo 3D thực (góc nghiêng + kinh độ điểm nút + vận tốc góc Kepler)
+    const orbits = [];
+    for (let i = 0; i < SAT_COUNT; i++) {
+      const alt = i < 16 ? (1.16 + Math.random() * 0.16) : (1.38 + Math.random() * 0.28);
+      const r = R * alt;
+      const inc = (i % 5 === 0 ? 0.08 : 0.35 + Math.random() * 1.15) * (Math.random() < 0.5 ? 1 : -1);
+      const lan = Math.random() * Math.PI * 2;
+      const phase = Math.random() * Math.PI * 2;
+      const omega = (0.55 / Math.pow(alt, 1.5)) * (Math.random() < 0.12 ? -1 : 1);
+      const sc = R * (0.28 + Math.random() * 0.16);
+      orbits.push({ r, inc, lan, phase, omega, sc });
+    }
+    grp.userData.satData = { bus, wings, glints, orbits, t: 0 };
+    updateSatellites(grp, 0);
+    return grp;
+  }
+
+  function updateSatellites(grp, dt) {
+    const sd = grp && grp.userData && grp.userData.satData;
+    if (!sd) return;
+    sd.t += dt;
+    const { bus, wings, glints, orbits, t } = sd;
+    const gPos = glints.geometry.attributes.position;
+    for (let i = 0; i < orbits.length; i++) {
+      const o = orbits[i];
+      const u = o.phase + o.omega * t;
+      const cu = Math.cos(u), su = Math.sin(u);
+      const ci = Math.cos(o.inc), si = Math.sin(o.inc);
+      const cO = Math.cos(o.lan), sO = Math.sin(o.lan);
+
+      // Vị trí trên quỹ đạo nghiêng 3D
+      const x = o.r * (cO * cu - sO * su * ci);
+      const y = o.r * (su * si);
+      const z = o.r * (sO * cu + cO * su * ci);
+      // Hướng tiếp tuyến vận tốc để mũi & cánh pin mặt trời xoay đúng hướng bay
+      const vx = (-cO * su - sO * cu * ci) * o.omega;
+      const vy = (cu * si) * o.omega;
+      const vz = (-sO * su + cO * cu * ci) * o.omega;
+
+      _p.set(x, y, z);
+      _v.set(vx, vy, vz);
+      _dummy.position.copy(_p);
+      _look.copy(_p).add(_v);
+      _dummy.up.copy(_p).normalize();
+      _dummy.lookAt(_look);
+      _dummy.scale.setScalar(o.sc);
+      _dummy.updateMatrix();
+      bus.setMatrixAt(i, _dummy.matrix);
+      wings.setMatrixAt(i, _dummy.matrix);
+      gPos.setXYZ(i, x, y, z);
+    }
+    bus.instanceMatrix.needsUpdate = true;
+    wings.instanceMatrix.needsUpdate = true;
+    gPos.needsUpdate = true;
+  }
+
   function ensureSatellites(body, show) {
+    const want = show && showSatsGlobal;
     let sat = body.group.userData.civSats;
-    if (!show) { if (sat) sat.visible = false; return; }
+    if (!want) { if (sat) sat.visible = false; return; }
     if (!sat) {
-      const N = 42, pos = new Float32Array(N * 3);
-      const R = body.baseRadius * 1.24;
-      for (let i = 0; i < N; i++) {
-        const a = (i / N) * Math.PI * 2, inc = (Math.random() - 0.5) * 0.9, rr = R * (0.96 + Math.random() * 0.14);
-        pos[i * 3] = Math.cos(a) * Math.cos(inc) * rr;
-        pos[i * 3 + 1] = Math.sin(inc) * rr;
-        pos[i * 3 + 2] = Math.sin(a) * Math.cos(inc) * rr;
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      sat = new THREE.Points(g, new THREE.PointsMaterial({ color: 0x7dd3fc, size: 0.45, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+      sat = buildSatelliteConstellation(body);
       body.group.add(sat);
       body.group.userData.civSats = sat;
     }
@@ -64,7 +154,7 @@
     if (b.civ) return;
     const isEarth = (b.cfg && b.cfg.texStyle === 'earth') || (b.name && b.name.includes('Trái Đất'));
     if (isEarth) {
-      b.civ = { stage: 4, progress: 100, health: 100, light: 1.0, lastAlert: 0, note: 'Văn minh hiện đại · Mạng lưới vệ tinh quỹ đạo đang hoạt động.' };
+      b.civ = { stage: 4, progress: 100, health: 100, light: 1.0, lastAlert: 0, note: 'Văn minh hiện đại · Mạng lưới vệ tinh 3D quỹ đạo thấp đang hoạt động.' };
       ensureSatellites(b, true);
     } else {
       const hasLiquid = b.lab && b.lab.cl && b.lab.cl.state === 'liquid';
@@ -151,7 +241,7 @@
       if (!b.civ) { if (isRockyCandidate(b)) initBodyCiv(b); else continue; }
       const c = b.civ;
       if (b.group.userData.civSats && b.group.userData.civSats.visible) {
-        b.group.userData.civSats.rotation.y += h * 0.65;
+        updateSatellites(b.group.userData.civSats, h);
       }
       const T = computeBodyTemperatureK(b);
       const temperate = T >= 255 && T <= 335 && !(b.tidalStress > 0.12);
@@ -175,7 +265,7 @@
               showToast(`${st.icon} ${b.name} tiến hóa lên giai đoạn: ${st.name}!`);
             }
           }
-          c.note = `Nhiệt độ ổn định (${Math.round(T - 273.15)}°C) · ${c.stage === 4 ? 'Mạng lưới vệ tinh đang hoạt động.' : 'Sinh quyển đang phát triển.'}`;
+          c.note = `Nhiệt độ ổn định (${Math.round(T - 273.15)}°C) · ${c.stage === 4 ? 'Mạng lưới vệ tinh 3D đang hoạt động.' : 'Sinh quyển đang phát triển.'}`;
         }
       } else if (c.stage > 0) {
         if (b.tidalStress > 0.15) damage(b, h * 30, 'Động đất thủy triều Roche');
@@ -190,7 +280,6 @@
     }
   }, 40);
 
-  // Khởi tạo cho các hành tinh có sẵn lúc load script
   bodies.forEach(initBodyCiv);
   if (selectedBody) refreshInspector(selectedBody);
 

@@ -1,4 +1,4 @@
-# Vũ Trụ 3D Sandbox — HANDOFF (bản v23)
+# Vũ Trụ 3D Sandbox — HANDOFF (bản v24)
 Dành cho AI tiếp quản. Đọc hết file này (~3 phút) rồi mới làm. Đừng mở lại cả codebase.
 
 ## 0. Quy tắc làm việc
@@ -10,7 +10,21 @@ Dành cho AI tiếp quản. Đọc hết file này (~3 phút) rồi mới làm. 
 Sandbox vũ trụ 3D chạy thuần trình duyệt (three.js r128, không build, không server).
 Vật lý: N-body (Velocity Verlet thích ứng + Barnes–Hut khi n≥1500), Roche thật + tiêu chí Hills, hố đen quay Kerr (dò tia GPU), sóng hấp dẫn (Peters + QNM ringdown), va chạm hành tinh đá theo năng lượng & góc (Leinhardt & Stewart), siêu tân tinh nhiều giai đoạn, sáp nhập thiên hà, Ngân Hà tỉ lệ thật (NFW), xưởng tạo hành tinh, vùng sống được Kopparapu 2013, âm thanh thủ tục Web Audio API.
 
-## 2. Thay đổi lớn ở bản v23 (Gameplay & Chế độ Phá Hủy Chân Thực)
+## 2. Thay đổi lớn ở bản v24 (Đại Tu Đồ Họa & Hoạt Ảnh Phá Hủy + Vệ Tinh 3D)
+1. **Thay đám vệ tinh ô vuông bằng Vệ Tinh 3D Mini (`js/40-living-civ.js`):**
+   - Loại bỏ `PointsMaterial` không texture gây ra 42 ô vuông xanh phẳng lì quanh Trái Đất.
+   - Thay bằng `InstancedMesh` 22 vệ tinh 3D mini (thân kim loại mạ vàng-bạc + 2 cánh pin mặt trời xanh đậm + điểm phản sáng tròn mượt `softStarSpriteTex`), mỗi vệ tinh tự bay trên quỹ đạo 3D nghiêng theo vận tốc góc Kepler thực và hướng mũi đúng tiếp tuyến quỹ đạo. Thêm công tắc `Vệ Tinh Văn Minh (3D)` (`#chk-civ-sats`) ở bảng trái.
+2. **Đại tu hoạt cảnh va chạm & xóa hoàn toàn hiệu ứng "chấm hoa giấy + cầu dung nham nhựa" (`js/24-impact-fx.js`):**
+   - Rút gọn pha lún nén giả (`PRESS: 1.1s → 0.34s`, giảm méo cao su `0.55 → 0.18`).
+   - Thay 6.000 chấm tròn màu be bệt bằng 3 lớp chân thực: **tia lửa & giọt magma siêu mảnh** (`1.5–5 px`, Gaussian, phát sáng vật đen) bay theo **parabol hấp dẫn thật** (mảnh chậm uốn cong rơi ngược về bề mặt tạo màn phun *ejecta curtain* 45°), **bụi mịn nghiêng đúng mặt phẳng va chạm** (không còn phẳng ngang XZ), và **mây hơi đá silicat** rìa loang nhiễu.
+   - Thay quả cầu dung nham trùm kín hành tinh bằng **miệng hố va chạm cục bộ có ánh sáng Mặt Trời ngày-đêm thật**, nổi gồ ghề vỏ bazan nguội và tia nứt kiến tạo, giữ nguyên bề mặt nguyên vẹn ở nửa bán cầu không bị đâm.
+3. **Sửa lỗi texture đá trôi trên bề mặt & vật lý đạn đạo cho mảnh đá 3D (`js/26-rocks.js`):**
+   - **Sửa lỗi chí mạng:** Chuyển mẫu nhiễu đá & khe dung nham từ tọa độ thế giới `vW` sang tọa độ cục bộ `vObj` để vân đá dính chặt trên từng mảnh khi lăn xoay.
+   - Nâng lên 5 dáng phiến đá chẻ sắc cạnh (thay cho 3 khối cầu bóp méo lặp lại), phân bố kích thước lũy thừa và chạy theo quỹ đạo đạn đạo chịu trọng trường / elip nghiêng đúng mặt phẳng va chạm thay vì hàm phanh không khí giả `(1 - exp(-t))`.
+4. **Đại tu vỡ vỏ hành tinh Voronoi (`js/27-shatter.js`):**
+   - Bỏ hàm khựng giả giữa không gian, chuyển sang trôi quán tính tự nhiên cho 30 phiến vỏ kiến tạo, và thay lõi cầu cam trơn ở giữa bằng lõi magma gồ ghề biến dạng đỉnh + khói hơi đá tan mềm.
+
+## 2.00. Thay đổi từ bản v23
 1. **Bộ Đồ Chơi Phá Hủy "God-Mode" (`js/39-god-tools.js`):**
    - **🔥 Tia Laser Nhiệt & ❄️ Tia Đóng Băng (`mode-laser`):** Chùm tia plasma thể tích + điểm cháy + tia lửa bắn ra thật. Chiếu nhiệt làm tan băng, bốc hơi đại dương/khí quyển, nung chảy vỏ hành tinh (`uImpactHeat`), và khi vượt **3.200 K** kích nổ thật sự thành **30 mảnh Voronoi có texture bề mặt** (`SHATTER.explodeBody`). Chiếu vào Sao gây bất ổn định lõi → Khổng Lồ Đỏ → Siêu Tân Tinh. Tia Đóng Băng phủ băng toàn cầu (`uCryo`, `cryoCoolK`).
    - **☄️ Cọ Rải Thiên Thạch / Oanh Tạc Mục Tiêu (`mode-brush`):** Quét chuột để rải vành đai tiểu hành tinh/sao chổi vào quỹ đạo hoặc bắn loạt thiên thạch tốc độ cao (12–95 km/s) thẳng vào mục tiêu đang chọn, kèm nút **☄️ Gọi Mưa Thiên Thạch (12 viên)**.

@@ -70,21 +70,44 @@
       c = mix(c, vec3(1.6, 0.55, 0.05), smoothstep(0.35, 0.7, h));
       c = mix(c, vec3(1.8, 1.5, 0.9), smoothstep(0.75, 1.0, h));
       gl_FragColor = vec4(c, 1.0); }`;
-  const coreFS = `uniform float uT; varying vec3 vP; ${sharedNoiseGLSL} ${fbmGLSL}
-    void main(){ float g = fbm(vP * 4.0 + uT * 0.25), h = clamp((g - 0.3) * 2.2, 0.0, 1.0) * exp(-uT * 0.1);
-      vec3 c = mix(vec3(0.12, 0.02, 0.01), vec3(1.2, 0.25, 0.01), smoothstep(0.05, 0.55, h));
-      gl_FragColor = vec4(mix(c, vec3(1.8, 1.4, 0.7), smoothstep(0.6, 1.0, h)), 1.0); }`;
-  // khói bụi + lửa: hạt lớn, rìa loang theo nhiễu
+  const coreVS = `uniform float uT; varying vec3 vP, vW; ${sharedNoiseGLSL}
+    void main(){
+      vec3 n = normalize(position);
+      float disp = 1.0 + 0.22 * (fbm3(n * 3.8 + uT * 0.18) - 0.5) + 0.10 * sin(n.x * 9.0 + n.y * 7.0);
+      vec3 pos = position * disp;
+      vP = pos;
+      vec4 w = modelMatrix * vec4(pos, 1.0);
+      vW = w.xyz;
+      gl_Position = projectionMatrix * viewMatrix * w;
+    }`;
+  const coreFS = `uniform float uT; varying vec3 vP, vW; ${sharedNoiseGLSL} ${fbmGLSL}
+    void main(){
+      vec3 n = normalize(cross(dFdx(vW), dFdy(vW)));
+      float g = fbm(vP * 4.2 + uT * 0.22);
+      float crack = pow(clamp(1.0 - abs(fbm(vP * 6.5 - uT * 0.12) * 2.0 - 1.0), 0.0, 1.0), 3.0);
+      float h = clamp((g * 0.75 + crack * 0.85 - 0.22) * 1.45, 0.0, 1.0) * exp(-uT * 0.11);
+      vec3 c = mix(vec3(0.08, 0.03, 0.02), vec3(1.15, 0.22, 0.015), smoothstep(0.06, 0.50, h));
+      c = mix(c, vec3(1.75, 1.32, 0.62), smoothstep(0.58, 1.0, h));
+      float rim = pow(1.0 - abs(n.z), 1.6);
+      gl_FragColor = vec4(c + vec3(0.55, 0.16, 0.02) * rim * exp(-uT * 0.16), 1.0);
+    }`;
+  // Khói hơi đá nở đều theo quán tính (không khựng đột ngột, không còn chấm tròn bệt)
   const dustVS = `attribute vec3 aDir; attribute float aSp, aSeed; uniform float uT, uR, uPR; varying float vSeed;
-    void main(){ vec3 p = aDir * uR * (0.5 + aSp * ((1.0 - exp(-uT * 0.7)) * 2.4 + uT * 0.1));
+    void main(){
+      vec3 p = aDir * uR * (0.45 + aSp * pow(uT, 0.85) * 0.85);
       vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
-      gl_PointSize = clamp(uR * (0.35 + aSeed * 0.7) * (0.6 + uT * 0.22) * uPR * 900.0 / -mv.z, 1.0, 220.0); vSeed = aSeed; }`;
+      gl_PointSize = clamp(uR * (0.35 + aSeed * 0.65) * (0.65 + uT * 0.24) * uPR * 850.0 / max(1.0, -mv.z), 2.0, 190.0);
+      vSeed = aSeed;
+    }`;
   const dustFS = `uniform float uT; varying float vSeed; ${sharedNoiseGLSL} ${fbmGLSL}
-    void main(){ vec2 q = gl_PointCoord - 0.5; float d = length(q) * 2.0;
-      float puff = smoothstep(0.28, 0.72, fbm(vec3(q * 4.5, vSeed * 30.0 + uT * 0.12))) * (1.0 - smoothstep(0.35, 1.0, d));
-      float fire = exp(-uT * (0.5 + vSeed * 0.7));
-      vec3 c = mix(vec3(0.14, 0.1, 0.085), vec3(1.5, 0.5, 0.07), fire);
-      gl_FragColor = vec4(c, puff * (0.13 + 0.2 * fire) * (1.0 - smoothstep(7.0, 17.0, uT))); }`;
+    void main(){
+      vec2 q = gl_PointCoord - 0.5; float r2 = dot(q, q) * 4.0;
+      if (r2 > 1.0) discard;
+      float puff = smoothstep(0.32, 0.76, fbm(vec3(q * 4.2, vSeed * 30.0 + uT * 0.1))) * exp(-r2 * 2.8);
+      float fire = exp(-uT * (0.45 + vSeed * 0.65));
+      vec3 c = mix(vec3(0.18, 0.13, 0.11), vec3(1.45, 0.48, 0.08), fire);
+      gl_FragColor = vec4(c, puff * (0.11 + 0.18 * fire) * (1.0 - smoothstep(8.0, 19.0, uT)));
+    }`;
   const noise = (v, f) => Math.sin(v.x * f + v.y * f * 0.7) * Math.sin(v.y * f * 1.3 + v.z * f * 0.8) * Math.sin(v.z * f + v.x * f * 0.6);
 
   const rnd = () => new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
@@ -143,8 +166,9 @@
       const near = Math.max(0, c.dir.dot(axis));
       return { holder, mid: c.mid, dir: c.dir, sp: 0.45 + near * 0.9 + Math.random() * 0.4, spin: rnd(), w: 0.05 + Math.random() * 0.3, delay: (1 - near) * 0.45 + Math.random() * 0.15 };
     });
-    const core = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.ShaderMaterial({ uniforms: { uT: f.uT },
-      vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: coreFS }));
+    const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), new THREE.ShaderMaterial({
+      uniforms: { uT: f.uT }, vertexShader: coreVS, fragmentShader: coreFS, extensions: { derivatives: true }
+    }));
     const N = 170, dir = new Float32Array(N * 3), sp = new Float32Array(N), seed = new Float32Array(N);
     for (let i = 0; i < N; i++) { rnd().addScaledVector(axis, i % 2 ? 0.9 : 0.1).normalize().toArray(dir, i * 3); sp[i] = Math.pow(Math.random(), 1.4); seed[i] = Math.random(); }
     const dg = new THREE.BufferGeometry();
@@ -166,8 +190,10 @@
     b.mat.uniforms.uCore.value.copy(b.f.pts.position);
     b.core.position.copy(b.f.pts.position); b.dust.position.copy(b.f.pts.position);
     b.core.scale.setScalar(Math.max(1e-4, R * 0.55 * (1 - THREE.MathUtils.smoothstep(t, 2, 12))));
+    // Giãn nở theo quán tính thật (giảm tốc nhẹ bởi hấp dẫn tâm thay vì khựng lại như va vào tường không khí)
     for (const c of b.list) {
-      const u = Math.max(0, t - c.delay), spread = (1 - Math.exp(-u * 0.55)) * 1.9 + u * 0.06;
+      const u = Math.max(0, t - c.delay);
+      const spread = u * (0.42 + 0.18 / (1 + u * 0.35));
       c.holder.position.copy(c.mid).multiplyScalar(R).addScaledVector(c.dir, R * spread * c.sp).add(b.f.pts.position);
       c.holder.scale.setScalar(Math.max(1e-4, s));
       c.holder.quaternion.setFromAxisAngle(c.spin, u * c.w);
